@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CYBER SOULS // Neon District</title>
+  <title>CYBER SOULS // Co-op</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,16 +11,18 @@
     <header class="topbar">
       <div>
         <div class="logo">CYBER<span>SOULS</span></div>
-        <div class="tag">NEON DISTRICT // 2D SOULS-LIKE</div>
+        <div class="tag">2D SOULS-LIKE // CO-OP NEON DISTRICT</div>
       </div>
       <div class="topbar-right">
-        <span id="zone-name">Сектор: —</span>
+        <div id="room-label">Комната: -</div>
+        <div id="net-status" class="muted">offline</div>
       </div>
     </header>
 
     <main class="main">
       <div class="game-wrap">
-        <canvas id="game" width="800" height="480"></canvas>
+        <canvas id="game" width="960" height="540"></canvas>
+        <canvas id="minimap" width="180" height="126"></canvas>
         <div id="overlay" class="overlay hidden">
           <div class="overlay-card">
             <div id="overlay-title" class="overlay-title"></div>
@@ -32,50 +34,60 @@
 
       <aside class="hud">
         <section class="panel">
-          <div class="panel-title">Статус</div>
-          <div class="bar-row">
-            <span class="bar-label">HP</span>
-            <div class="bar"><div id="hp-bar" class="bar-fill hp"></div></div>
-            <span id="hp-text" class="bar-val">0/0</span>
-          </div>
-          <div class="bar-row">
-            <span class="bar-label">EN</span>
-            <div class="bar"><div id="st-bar" class="bar-fill st"></div></div>
-            <span id="st-text" class="bar-val">0/0</span>
-          </div>
+          <div class="panel-title">Игрок</div>
+          <div class="row2"><span>Имя</span><b id="p-name">-</b></div>
+          <div class="bar-row"><span class="bar-label">HP</span><div class="bar"><div id="hp-bar" class="bar-fill hp"></div></div><span id="hp-text" class="bar-val">0/0</span></div>
+          <div class="bar-row"><span class="bar-label">ST</span><div class="bar"><div id="st-bar" class="bar-fill st"></div></div><span id="st-text" class="bar-val">0/0</span></div>
           <div class="stats-grid">
             <div>Ур. <b id="lvl">1</b></div>
             <div>Кредиты <b id="credits">0</b></div>
             <div>Стимпаки <b id="stims">0</b></div>
-            <div>Осколки <b id="shards">0</b></div>
+            <div>Сила/Ловк <b id="attrs">0/0</b></div>
           </div>
           <div class="weapon-box">
-            <div class="weapon-label">Оружие</div>
-            <div id="weapon-name" class="weapon-name">—</div>
-            <div id="weapon-stats" class="weapon-stats"></div>
+            <div class="weapon-label">Оружие / броня / имплант</div>
+            <div id="weapon-name" class="weapon-name">-</div>
+            <div id="equip-stats" class="weapon-stats"></div>
           </div>
         </section>
 
         <section class="panel">
-          <div class="panel-title">Инвентарь <span class="muted">(I / 1-5)</span></div>
-          <div id="inventory" class="inventory"></div>
-          <div class="muted small">E — поднять / активировать терминал. H — стимпак.</div>
+          <div class="panel-title">Ко-оп</div>
+          <div class="row2"><span>Комната</span><b id="room-code">-</b></div>
+          <div class="small muted">Пригласи друга ссылкой с <code>?room=код</code></div>
+          <div class="invite-row">
+            <input id="invite-link" class="input" readonly />
+            <button id="copy-link" class="btn btn-small">Копия</button>
+          </div>
+          <div class="panel-sub">Игроки в комнате</div>
+          <div id="players-list" class="players-list"></div>
         </section>
 
         <section class="panel">
-          <div class="panel-title">Журнал</div>
+          <div class="panel-title">Инвентарь <span class="muted">(I / 1-6)</span></div>
+          <div id="inventory" class="inventory"></div>
+          <div class="small muted">E — подобрать/терминал/контейнер. H — стимпак. ПКМ — блок.</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">Журнал / чат</div>
           <div id="log" class="log"></div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" class="input" maxlength="120" placeholder="Enter: чат..." />
+            <button class="btn btn-small" type="submit">Send</button>
+          </form>
         </section>
 
         <section class="panel controls">
           <div class="panel-title">Управление</div>
           <div>WASD/Стрелки — движение</div>
           <div>ЛКМ / J — атака</div>
-          <div>Shift / K — рывок</div>
-          <div>E — подобрать / терминал</div>
-          <div>I — открыть/закрыть инвентарь</div>
-          <div>1-5 — экипировать</div>
-          <div>H — стимпак</div>
+          <div>ПКМ — блок (щит)</div>
+          <div>Shift / K — рывок (i-frames)</div>
+          <div>E — подобрать / терминал / контейнер / вернуть кредиты</div>
+          <div>I — инвентарь, 1-6 — экипировать</div>
+          <div>H — стимпак, R — возродиться у терминала (после смерти)</div>
+          <div>U — прокачка (меню в инвентаре)</div>
         </section>
       </aside>
     </main>
@@ -83,14 +95,34 @@
     <div id="inventory-modal" class="modal hidden">
       <div class="modal-card">
         <div class="modal-head">
-          <div class="panel-title" style="margin:0">Инвентарь</div>
+          <div>
+            <div class="panel-title" style="margin:0">Инвентарь / Прокачка</div>
+            <div class="small muted">Клик по предмету — экипировать. Прокачка тратит кредиты.</div>
+          </div>
           <button id="inv-close" class="btn btn-small">Закрыть (I)</button>
         </div>
+        <div class="upgrade-row">
+          <button class="btn btn-small" data-upgrade="vit">+VIT (HP)</button>
+          <button class="btn btn-small" data-upgrade="str">+STR (урон)</button>
+          <button class="btn btn-small" data-upgrade="dex">+DEX (стамина/скорость атак)</button>
+          <span id="upgrade-cost" class="muted small"></span>
+        </div>
         <div id="inventory-full" class="inventory-full"></div>
-        <div class="muted small" style="margin-top:10px">Клик по оружию — экипировать. Экипированное отмечено цветом.</div>
+      </div>
+    </div>
+
+    <div id="name-modal" class="modal">
+      <div class="modal-card name-card">
+        <div class="panel-title">Вход в Neon District</div>
+        <div class="small muted" style="margin-bottom:10px">Введите ник и код комнаты. Друзья должны открыть ту же ссылку/комнату.</div>
+        <label class="field"><span>Ник</span><input id="name-input" class="input" maxlength="16" placeholder="Runner" /></label>
+        <label class="field"><span>Комната</span><input id="room-input" class="input" maxlength="16" placeholder="abc123" /></label>
+        <div class="modal-actions">
+          <button id="join-btn" class="btn">Подключиться</button>
+        </div>
       </div>
     </div>
   </div>
-  <script src="game.js"></script>
+  <script src="client.js"></script>
 </body>
 </html>

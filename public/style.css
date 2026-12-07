@@ -130,3 +130,32 @@ canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; 
   .logo { font-size: 24px; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* v2 additions */
+.row2 { display:flex; justify-content:space-between; gap:10px; font-size:12px; margin-bottom:8px; color:#b9c7e6; }
+.row2 b { color:#fff; }
+.panel-sub { margin-top:8px; margin-bottom:6px; font-size:11px; color:var(--muted); text-transform:uppercase; }
+.players-list { display:flex; flex-direction:column; gap:4px; font-size:12px; }
+.player-row { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid #1e2940; }
+.player-row .dot { width:8px; height:8px; border-radius:50%; background:#7dffb0; flex:0 0 auto; }
+.invite-row { display:flex; gap:6px; margin-top:8px; }
+.input {
+  width:100%; background:#0a1020; color:#e8f1ff; border:1px solid #33415f; border-radius:4px;
+  padding:8px 10px; font-family:inherit; font-size:12px;
+}
+.chat-form { display:flex; gap:6px; margin-top:8px; }
+.field { display:block; margin-bottom:10px; }
+.field span { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+.modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:10px; }
+.name-card { width:min(460px, 100%); }
+.upgrade-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+#minimap {
+  position:absolute; right:10px; top:10px; width:180px; height:126px;
+  border:1px solid #5f7ea8; background:rgba(0,0,0,0.5); border-radius:4px;
+}
+.topbar-right { text-align:right; font-size:13px; color:var(--amber); }
+.topbar-right .muted { font-size:12px; margin-top:4px; }
+code { color:#9fe8ff; }
+@media (max-width: 700px) {
+  #minimap { width:120px; height:84px; }
+}

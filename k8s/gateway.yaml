@@ -25,8 +25,18 @@ spec:
   gateways:
     - cyber-souls-gateway
   http:
+    - match:
+        - uri:
+            prefix: /ws
+      route:
+        - destination:
+            host: cyber-souls.cyber-souls.svc.cluster.local
+            port:
+              number: 80
+      timeout: 3600s
     - route:
         - destination:
             host: cyber-souls.cyber-souls.svc.cluster.local
             port:
               number: 80
+      timeout: 300s
