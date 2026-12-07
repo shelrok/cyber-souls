@@ -408,11 +408,23 @@ function handlePlayerAction(room, p, msg){
     if (p.credits < cost) return;
     if (!['str','dex','vit'].includes(stat)) return;
     p.credits -= cost;
+    p.lvl += 1;
     if (stat==='str') p.str++;
-    if (stat==='dex') p.dex++;
+    if (stat==='dex') { p.dex++; p.maxSt += 5; }
     if (stat==='vit') { p.maxHp += 15; p.hp += 15; }
     p.maxHp = maxHpFor(p); p.maxSt = maxStFor(p);
     sys(room, `${p.name} улучшает ${stat.toUpperCase()}.`);
+  } else if (msg.type === 'upgradeWeapon') {
+    const w = getWeapon(p);
+    if (!w) return;
+    const lv = w.upgradeLv || 0;
+    const cost = 40 + lv*35;
+    if (p.credits < cost) return;
+    p.credits -= cost;
+    w.upgradeLv = lv + 1;
+    w.dmg = Math.round((w.dmg||5) * 1.12 + 1);
+    if (w.cd) w.cd = Math.max(120, Math.round(w.cd * 0.97));
+    sys(room, `${p.name} улучшил оружие ${w.name} до +${w.upgradeLv}.`);
   } else if (msg.type === 'respawn') {
     if (p.dead) respawnPlayer(room,p);
   } else if (msg.type === 'restore') {
@@ -436,6 +448,7 @@ function handlePlayerAction(room, p, msg){
       if (it.kind==='implant' && IMPLANTS[it.id]) { const im=cloneImplant(it.id); if(im && !p.inv.some(x=>x.kind==='implant'&&x.id===it.id)) p.inv.push(im); }
     }
     if (d.weaponId && WEAPONS[d.weaponId]) { const w=p.inv.find(x=>x.kind==='weapon'&&x.id===d.weaponId); if(w) p.weaponUid=w.uid; }
+    for (const it of inv){ if(it.kind==='weapon' && WEAPONS[it.id] && Number.isFinite(it.upgradeLv)){ const w=p.inv.find(x=>x.kind==='weapon'&&x.id===it.id); if(w){ const lv=clamp(it.upgradeLv|0,0,10); for(let i=0;i<lv;i++){ w.upgradeLv=(w.upgradeLv||0)+1; w.dmg=Math.round((w.dmg||5)*1.12+1); if(w.cd) w.cd=Math.max(120,Math.round(w.cd*0.97)); } } } }
     if (d.armorId && ARMORS[d.armorId]) { const a=p.inv.find(x=>x.kind==='armor'&&x.id===d.armorId); if(a) p.armor=a; }
     if (d.implantId && IMPLANTS[d.implantId]) { const im=p.inv.find(x=>x.kind==='implant'&&x.id===d.implantId); if(im) p.implant=im; }
     p.maxHp = maxHpFor(p); p.maxSt = maxStFor(p); p.hp = Math.min(p.hp,p.maxHp); p.st=Math.min(p.st,p.maxSt);
@@ -767,11 +780,11 @@ function snapshot(room){
     players: Array.from(room.players.values()).map(p=>({
       id:p.id,name:p.name,x:p.x,y:p.y,dir:p.dir,hp:p.hp,maxHp:p.maxHp,st:p.st,maxSt:p.maxSt,
       lvl:p.lvl,xp:p.xp,xpNext:p.xpNext,credits:p.credits,stims:p.stims,shards:p.shards,
-      str:p.str,dex:p.dex,dead:p.dead,shield:p.shield,
-      weapon: getWeapon(p) ? {id:getWeapon(p).id,name:getWeapon(p).name,type:getWeapon(p).type,rarity:getWeapon(p).rarity} : null,
+      str:p.str,dex:p.dex,dead:p.dead,shield:p.shield,dash:p.dash>0,rollDir:p.rollDir||0,
+      weapon: getWeapon(p) ? {id:getWeapon(p).id,name:getWeapon(p).name,type:getWeapon(p).type,rarity:getWeapon(p).rarity,dmg:getWeapon(p).dmg,upgradeLv:getWeapon(p).upgradeLv||0} : null,
       armor: p.armor ? {id:p.armor.id,name:p.armor.name,def:p.armor.def} : null,
       implant: p.implant ? {id:p.implant.id,name:p.implant.name} : null,
-      inv: p.inv.map(i=>({uid:i.uid,kind:i.kind,id:i.id,name:i.name,rarity:i.rarity||'common',dmg:i.dmg,def:i.def,type:i.type,cd:i.cd,stamina:i.stamina,range:i.range,desc:i.desc,effect:i.effect,value:i.value})),
+      inv: p.inv.map(i=>({uid:i.uid,kind:i.kind,id:i.id,name:i.name,rarity:i.rarity||'common',dmg:i.dmg,def:i.def,type:i.type,cd:i.cd,stamina:i.stamina,range:i.range,desc:i.desc,effect:i.effect,value:i.value,upgradeLv:i.upgradeLv||0})),
       weaponUid:p.weaponUid,
       blood: p.blood ? {x:p.blood.x,y:p.blood.y,credits:p.blood.credits} : null,
       score:p.score,

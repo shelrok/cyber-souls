@@ -111,6 +111,9 @@
       state.map = msg.map;
       byId('room-code').textContent = msg.room;
       byId('room-label').textContent = 'Комната: ' + msg.room;
+      state.name = msg.name || state.name;
+      localStorage.setItem('cs_name', state.name);
+      localStorage.setItem('cs_room', state.room);
       updateInvite();
       addLog(`Подключено к комнате ${msg.room} как ${msg.name}.`, 'good');
     } else if (msg.type === 'state') {
@@ -195,7 +198,7 @@
     byId('credits').textContent = me.credits;
     byId('stims').textContent = me.stims;
     byId('attrs').textContent = `${me.str||0}/${me.dex||0}`;
-    byId('weapon-name').textContent = me.weapon ? me.weapon.name : 'Без оружия';
+    byId('weapon-name').textContent = me.weapon ? `${me.weapon.name}${me.weapon.upgradeLv?` +${me.weapon.upgradeLv}`:''} (${me.weapon.dmg||'?'})` : 'Без оружия';
     const armor = me.armor ? me.armor.name : 'без брони';
     const imp = me.implant ? me.implant.name : 'без импланта';
     byId('equip-stats').textContent = `${armor} • ${imp}` + (me.weapon ? ` • ${me.weapon.type==='melee'?'ближний':'дальний'}` : '');
@@ -219,7 +222,7 @@
     else box.innerHTML = items.slice(0,6).map((it, i) => {
       const eq = (it.kind==='weapon' && me.weaponUid===it.uid) || (it.kind==='armor' && me.armor && me.armor.id===it.id) || (it.kind==='implant' && me.implant && me.implant.id===it.id);
       return `<div class="inv-item ${eq?'equipped':''}">
-        <div><div class="inv-name">${i+1}. ${esc(it.name)}</div><div class="inv-meta">${esc(it.kind)}${it.dmg?` • урон ${it.dmg}`:''}${it.def?` • защ ${it.def}`:''}</div></div>
+        <div class="inv-left"><span class="ico">${itemIcon(it)}</span><div><div class="inv-name">${i+1}. ${esc(it.name)}${it.upgradeLv?` +${it.upgradeLv}`:''}</div><div class="inv-meta">${esc(kindRu(it.kind))}${it.dmg?` • урон ${it.dmg}`:''}${it.def?` • защ ${it.def}`:''}</div></div></div>
         <div class="inv-right">${eq?'[экип]':''}</div>
       </div>`;
     }).join('');
@@ -227,13 +230,12 @@
     const full = byId('inventory-full');
     full.innerHTML = items.map((it,i)=>{
       const eq = (it.kind==='weapon' && me.weaponUid===it.uid) || (it.kind==='armor' && me.armor && me.armor.id===it.id) || (it.kind==='implant' && me.implant && me.implant.id===it.id);
-      const stats = it.kind==='weapon' ? `Урон: ${it.dmg}<br/>Дальность: ${it.range}<br/>КД: ${(it.cd/1000).toFixed(2)}с<br/>Стамина: ${it.stamina}`
+      const stats = it.kind==='weapon' ? `Урон: ${it.dmg}${it.upgradeLv?` (+${it.upgradeLv})`:''}<br/>Дальность: ${it.range}<br/>КД: ${(it.cd/1000).toFixed(2)}с<br/>Стамина: ${it.stamina}`
         : it.kind==='armor' ? `Защита: ${it.def}`
         : it.kind==='implant' ? `Эффект: ${it.effect} +${it.value}`
         : 'Расходник';
       return `<div class="inv-card ${eq?'equipped':''}" data-uid="${it.uid}">
-        <div class="name">${i+1}. ${esc(it.name)}</div>
-        <div class="type">${esc(it.kind)} ${it.rarity?`• ${esc(it.rarity)}`:''}</div>
+        <div class="inv-card-top"><span class="ico big">${itemIcon(it)}</span><div><div class="name">${i+1}. ${esc(it.name)}${it.upgradeLv?` +${it.upgradeLv}`:''}</div><div class="type">${esc(kindRu(it.kind))} ${it.rarity?`• ${esc(it.rarity)}`:''}</div></div></div>
         <div class="stats">${stats}</div>
         <div class="eq">${eq?'Экипировано':'Клик — экипировать'}</div>
       </div>`;
@@ -244,7 +246,8 @@
     });
 
     const cost = 30 + (me.lvl||1) * 20;
-    byId('upgrade-cost').textContent = `Цена улучшения: ${cost} кредитов`;
+    const w = me.weapon; const wCost = w ? (40 + ((w.upgradeLv||0)*35)) : 0;
+    byId('upgrade-cost').textContent = `Прокачка стата: ${cost} кр.` + (w ? ` • Оружие: ${wCost} кр.` : '');
   }
 
   function toggleInventory(){
@@ -253,9 +256,12 @@
   }
   byId('inv-close').addEventListener('click', toggleInventory);
   byId('inventory-modal').addEventListener('click', (e)=>{ if (e.target.id === 'inventory-modal') toggleInventory(); });
+  const oib = byId('open-inv-btn'); if (oib) oib.addEventListener('click', toggleInventory);
   document.querySelectorAll('[data-upgrade]').forEach(btn => btn.addEventListener('click', () => {
     send({type:'upgrade', stat: btn.dataset.upgrade});
   }));
+  const wbtn = document.getElementById('upgrade-weapon');
+  if (wbtn) wbtn.addEventListener('click', ()=> send({type:'upgradeWeapon'}));
 
   // ---------------- INPUT ----------------
   window.addEventListener('keydown', (e) => {
@@ -264,13 +270,16 @@
       return;
     }
     const k = e.key.toLowerCase();
+    const inNameModal = !byId('name-modal').classList.contains('hidden');
+    if (inNameModal) return;
     state.keys[k] = true;
     if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
-    if (k === 'i') toggleInventory();
-    if (k === 'h') send({type:'input', input: currentInput({useStim:true})});
-    if (k === 'e') send({type:'input', input: currentInput({interact:true})});
-    if (k === 'r') send({type:'respawn'});
-    if (k === 'u') { state.invOpen = true; byId('inventory-modal').classList.remove('hidden'); }
+    if (k === 'i' || k === 'ш') toggleInventory();
+    if (k === 'escape' && state.invOpen) { toggleInventory(); return; }
+    if (k === 'h' || k === 'р') send({type:'input', input: currentInput({useStim:true})});
+    if (k === 'e' || k === 'у') send({type:'input', input: currentInput({interact:true})});
+    if (k === 'r' || k === 'к') send({type:'respawn'});
+    if (k === 'u' || k === 'г') { state.invOpen = true; byId('inventory-modal').classList.remove('hidden'); }
     if (k >= '1' && k <= '6') {
       const me = state.me; if (!me) return;
       const it = (me.inv||[])[Number(k)-1];
@@ -448,6 +457,25 @@
     drawHints();
   }
 
+  function kindRu(k){ return ({weapon:'оружие',armor:'броня',implant:'имплант',stim:'стимпак',credits:'кредиты'})[k] || k || 'предмет'; }
+  function itemIcon(it){
+    if (!it) return '❔';
+    if (it.kind==='credits') return '¤';
+    if (it.kind==='stim') return '✚';
+    if (it.kind==='armor') return '🛡';
+    if (it.kind==='implant') return '⌬';
+    if (it.kind==='weapon') {
+      const id = it.id || '';
+      if (id.includes('blade') || id.includes('katana')) return '⚔';
+      if (id.includes('pipe')) return '🔧';
+      if (id.includes('pistol')) return '🔫';
+      if (id.includes('smg')) return '⌖';
+      if (id.includes('rifle')) return '⟟';
+      if (id.includes('rail')) return '⚡';
+      return it.type==='melee' ? '⚔' : '🔫';
+    }
+    return '◆';
+  }
   function itemLabel(it){
     if (it.kind==='credits') return 'E кредиты';
     if (it.kind==='stim') return 'E стимпак';
@@ -465,60 +493,172 @@
   }
 
   function drawItem(it,px,py){
-    if (it.kind==='credits') { ctx.fillStyle='#1a2232'; ctx.fillRect(px+1,py+2,12,10); ctx.fillStyle='#ffc857'; ctx.fillRect(px+3,py+4,8,6); }
-    else if (it.kind==='stim') { ctx.fillStyle='#2a121a'; ctx.fillRect(px+3,py+1,8,12); ctx.fillStyle='#ff5f7a'; ctx.fillRect(px+4,py+2,6,10); ctx.fillStyle='#ffd8de'; ctx.fillRect(px+6,py+4,2,6); ctx.fillRect(px+4,py+6,6,2); }
-    else if (it.kind==='weapon') { ctx.fillStyle='#1a1f2e'; ctx.fillRect(px,py,14,14); ctx.strokeStyle='#7a8fb8'; ctx.strokeRect(px+0.5,py+0.5,13,13); ctx.fillStyle=rarityColor(it.rarity); ctx.fillRect(px+3,py+8,8,2); ctx.fillRect(px+9,py+4,2,5); }
-    else if (it.kind==='armor') { ctx.fillStyle='#1a1f2e'; ctx.fillRect(px,py,14,14); ctx.fillStyle=rarityColor(it.rarity); ctx.fillRect(px+3,py+3,8,9); }
-    else if (it.kind==='implant') { ctx.fillStyle='#1a1f2e'; ctx.fillRect(px,py,14,14); ctx.fillStyle='#48f2ff'; ctx.fillRect(px+6,py+2,2,10); ctx.fillRect(px+3,py+6,8,2); }
-    else { ctx.fillStyle='#888'; ctx.fillRect(px+2,py+2,10,10); }
+    // base glow
+    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(px,py+10,14,4);
+    ctx.fillStyle='#121a28'; ctx.fillRect(px,py,14,14);
+    ctx.strokeStyle=rarityColor(it.rarity); ctx.strokeRect(px+0.5,py+0.5,13,13);
+    // icon
+    ctx.font='11px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle = it.kind==='stim' ? '#ff8ea0' : it.kind==='credits' ? '#ffd36a' : (it.kind==='implant' ? '#7ff6ff' : '#e8f1ff');
+    const icon = itemIcon(it);
+    ctx.fillText(icon, px+7, py+8);
+    // tiny weapon silhouette for clarity
+    if (it.kind==='weapon') {
+      ctx.strokeStyle=rarityColor(it.rarity); ctx.lineWidth=1;
+      if (it.id && (it.id.includes('blade')||it.id.includes('katana'))) { ctx.beginPath(); ctx.moveTo(px+3,py+11); ctx.lineTo(px+11,py+3); ctx.stroke(); }
+      else if (it.type==='ranged') { ctx.beginPath(); ctx.moveTo(px+3,py+9); ctx.lineTo(px+11,py+9); ctx.lineTo(px+10,py+6); ctx.stroke(); }
+    }
+    ctx.textBaseline='alphabetic';
   }
   function rarityColor(r){ if(r==='boss') return '#ff4fd8'; if(r==='rare') return '#7dc8ff'; return '#d8e2f2'; }
 
   function drawTile(t, px, py, tx, ty){
     let base = '#171d2a';
-    if (t===4) base='#1a2130'; if (t===2) base='#162235'; if (t===5) base='#1c2430'; if (t===3) base='#2a1f1a'; if (t===6) base='#16241a'; if (t===7) base='#152033';
+    if (t===4) base='#1a2130'; // road
+    if (t===2) base='#121d30'; // plaza
+    if (t===5) base='#1c2430'; // alley
+    if (t===3) base='#2a1f1a'; // hazard
+    if (t===6) base='#16241a'; // park/boss garden
+    if (t===7) base='#131a2a'; // interior
     ctx.fillStyle=base; ctx.fillRect(px,py,TILE,TILE);
-    ctx.strokeStyle='rgba(80,120,170,0.07)'; ctx.strokeRect(px+0.5,py+0.5,TILE-1,TILE-1);
+    ctx.strokeStyle='rgba(80,120,170,0.06)'; ctx.strokeRect(px+0.5,py+0.5,TILE-1,TILE-1);
+
+    const n = (tx*73856093 ^ ty*19349663) >>> 0;
     if (t===1) {
+      // wall/building with windows and neon signs
       ctx.fillStyle='#2b3448'; ctx.fillRect(px,py,TILE,TILE);
-      ctx.fillStyle='#3a4660'; ctx.fillRect(px+2,py+2,TILE-4,TILE-4);
-      ctx.fillStyle='#1d2434'; ctx.fillRect(px+3,py+20,TILE-6,4);
-      if ((tx+ty)%4===0){ ctx.fillStyle='rgba(255,79,216,0.7)'; ctx.fillRect(px+4,py+6,TILE-8,2); }
-      else if ((tx+ty)%4===2){ ctx.fillStyle='rgba(72,242,255,0.6)'; ctx.fillRect(px+4,py+10,TILE-8,2); }
+      ctx.fillStyle='#39455d'; ctx.fillRect(px+2,py+2,TILE-4,TILE-4);
+      ctx.fillStyle='#1d2434'; ctx.fillRect(px+3,py+22,TILE-6,5);
+      // windows
+      for(let wy=5; wy<20; wy+=6){
+        for(let wx=5; wx<26; wx+=7){
+          const on = ((n>>((wx+wy)%13))&1)===0;
+          ctx.fillStyle = on ? 'rgba(255,220,120,0.35)' : 'rgba(80,120,170,0.12)';
+          ctx.fillRect(px+wx, py+wy, 3, 3);
+        }
+      }
+      if ((tx+ty)%5===0){ ctx.fillStyle='rgba(255,79,216,0.75)'; ctx.fillRect(px+4,py+6,TILE-8,2); }
+      else if ((tx+ty)%5===2){ ctx.fillStyle='rgba(72,242,255,0.7)'; ctx.fillRect(px+4,py+10,TILE-8,2); }
+      if ((tx*3+ty)%7===0){ ctx.fillStyle='rgba(72,242,255,0.12)'; ctx.fillRect(px+1,py+1,TILE-2,TILE-2); }
       return;
     }
-    if ((tx*7+ty*13)%11===0){ ctx.fillStyle='rgba(120,160,220,0.08)'; ctx.fillRect(px+10,py+10,2,2); }
-    if (t===2){ ctx.fillStyle='rgba(72,242,255,0.10)'; ctx.fillRect(px+2,py+14,TILE-4,2); if((tx+ty)%2===0){ctx.fillStyle='rgba(255,79,216,0.10)'; ctx.fillRect(px+14,py+2,2,TILE-4);} }
-    if (t===5){ ctx.fillStyle='rgba(160,190,230,0.08)'; ctx.fillRect(px+4,py+4,TILE-8,1); ctx.fillRect(px+4,py+16,TILE-8,1); ctx.fillRect(px+4,py+27,TILE-8,1); }
-    if (t===3){ ctx.fillStyle='rgba(255,120,80,0.2)'; ctx.fillRect(px,py,TILE,TILE); ctx.fillStyle='rgba(255,180,80,0.35)'; for(let i=-TILE;i<TILE*2;i+=8) ctx.fillRect(px+i,py,4,TILE); }
-    if (t===6){ ctx.fillStyle='#1c3a28'; ctx.fillRect(px+1,py+1,TILE-2,TILE-2); ctx.fillStyle='rgba(120,255,120,0.25)'; ctx.fillRect(px+3,py+3,TILE-6,TILE-6); }
+
+    // floor texture
+    if ((n%9)===0){ ctx.fillStyle='rgba(120,160,220,0.08)'; ctx.fillRect(px+10,py+10,2,2); }
+    if ((n%17)===0){ ctx.fillStyle='rgba(0,0,0,0.16)'; ctx.fillRect(px+4,py+20,8,1); }
+
+    if (t===2){ // neon plaza
+      ctx.fillStyle='rgba(72,242,255,0.08)'; ctx.fillRect(px,py+14,TILE,2);
+      if((tx+ty)%2===0){ctx.fillStyle='rgba(255,79,216,0.08)'; ctx.fillRect(px+14,py,2,TILE);} 
+      if((tx%4===0) && (ty%4===0)){ ctx.strokeStyle='rgba(120,220,255,0.18)'; ctx.strokeRect(px+6,py+6,20,20); }
+      if((n%23)===0){ ctx.fillStyle='rgba(72,242,255,0.25)'; ctx.fillRect(px+2,py+2,2,2); ctx.fillRect(px+28,py+28,2,2); }
+    }
+    if (t===4){ // road/metal floor
+      ctx.fillStyle='rgba(255,255,255,0.03)'; ctx.fillRect(px,py+15,TILE,1);
+      if((tx%2)===0){ ctx.fillStyle='rgba(255,210,100,0.08)'; ctx.fillRect(px+12,py+7,8,2); }
+      if((n%11)===0){ ctx.fillStyle='rgba(80,100,130,0.18)'; ctx.fillRect(px+3,py+3,10,10); }
+    }
+    if (t===5){ // alley panels
+      ctx.fillStyle='rgba(160,190,230,0.08)';
+      ctx.fillRect(px+4,py+4,TILE-8,1); ctx.fillRect(px+4,py+16,TILE-8,1); ctx.fillRect(px+4,py+27,TILE-8,1);
+      if((n%13)===0){ ctx.fillStyle='rgba(255,79,216,0.16)'; ctx.fillRect(px+24,py+6,2,8); }
+    }
+    if (t===3){ // hazard
+      ctx.fillStyle='rgba(255,120,80,0.18)'; ctx.fillRect(px,py,TILE,TILE);
+      ctx.fillStyle='rgba(255,180,80,0.35)';
+      for(let i=-TILE;i<TILE*2;i+=8) ctx.fillRect(px+i,py,4,TILE);
+      ctx.fillStyle='rgba(0,0,0,0.15)'; ctx.fillRect(px+2,py+2,TILE-4,TILE-4);
+    }
+    if (t===6){ // toxic/garden area
+      ctx.fillStyle='#193725'; ctx.fillRect(px+1,py+1,TILE-2,TILE-2);
+      ctx.fillStyle='rgba(120,255,120,0.18)'; ctx.fillRect(px+3,py+3,TILE-6,TILE-6);
+      if((n%5)===0){ ctx.fillStyle='rgba(120,255,160,0.35)'; ctx.fillRect(px+8+ (n%10), py+8+((n>>3)%10), 2,2); }
+      if((n%7)===0){ ctx.fillStyle='rgba(90,200,120,0.25)'; ctx.fillRect(px+20,py+10,3,6); }
+    }
+    if (t===7){ // interior floor
+      ctx.fillStyle='rgba(100,140,200,0.08)'; ctx.fillRect(px+1,py+1,TILE-2,TILE-2);
+      ctx.strokeStyle='rgba(120,170,255,0.08)'; ctx.strokeRect(px+5.5,py+5.5,20,20);
+    }
   }
 
   function drawPlayer(p, isMe){
     const px=p.x-state.cam.x, py=p.y-state.cam.y;
     if (p.dead) {
-      ctx.globalAlpha = 0.6;
-      ctx.fillStyle = '#556';
-      ctx.fillRect(px+2,py+8,12,6);
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#2a2f3a'; ctx.fillRect(px+1,py+10,14,5);
+      ctx.fillStyle = '#6a7488'; ctx.fillRect(px+3,py+6,10,4);
       ctx.globalAlpha = 1;
       drawLabel(px+8, py-4, p.name + ' (мертв)', '#9aa');
       return;
     }
-    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(px+2,py+13,12,4);
-    ctx.fillStyle = isMe ? '#2f6fb0' : '#5b4fa8';
-    ctx.fillRect(px+3,py+5,10,9);
-    ctx.fillStyle='#24344f'; ctx.fillRect(px+3,py+13,4,3); ctx.fillRect(px+9,py+13,4,3);
-    ctx.fillStyle='#d9bfaa'; ctx.fillRect(px+4,py+1,8,5);
-    ctx.fillStyle=isMe ? '#48f2ff' : '#ff9cf0'; ctx.fillRect(px+5,py+3,6,2);
-    if (p.shield) { ctx.strokeStyle='#7dd3ff'; ctx.strokeRect(px-1,py-1,18,18); }
-    // gun direction
-    ctx.strokeStyle=isMe ? '#9be7ff' : '#d2b0ff';
-    ctx.beginPath(); ctx.moveTo(px+8,py+8); ctx.lineTo(px+8+Math.cos(p.dir||0)*12, py+8+Math.sin(p.dir||0)*12); ctx.stroke();
+    const dir = p.dir || 0;
+    const moving = Math.hypot((p.vx||0),(p.vy||0)) > 0.1;
+    const roll = !!p.dash;
+    const bob = roll ? 0 : Math.sin(now()/120 + (p.x+p.y)*0.01) * (moving?1.2:0.4);
+    // shadow
+    ctx.fillStyle='rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(px+8, py+15, roll?9:7, 3, 0, 0, Math.PI*2); ctx.fill();
+
+    ctx.save();
+    ctx.translate(px+8, py+9 + bob);
+    if (roll) ctx.rotate((now()/70) * ( (Math.cos(dir)>=0)?1:-1 ));
+
+    // legs
+    ctx.strokeStyle = '#1c2435'; ctx.lineWidth = 2;
+    const step = moving && !roll ? Math.sin(now()/90) * 2 : 0;
+    ctx.beginPath(); ctx.moveTo(-2,4); ctx.lineTo(-2-step,8); ctx.moveTo(2,4); ctx.lineTo(2+step,8); ctx.stroke();
+    // coat/body
+    const coat = isMe ? '#2f6fb0' : '#6a4fa8';
+    const coat2 = isMe ? '#1f4d80' : '#4a357a';
+    ctx.fillStyle = coat; roundRect(-6,-2,12,10,2,true,false);
+    ctx.fillStyle = coat2; ctx.fillRect(-6,3,12,2);
+    // belt
+    ctx.fillStyle = '#caa85a'; ctx.fillRect(-5,2,10,1.5);
+    // shoulders/armor
+    ctx.fillStyle = isMe ? '#5ec9ff' : '#ff9cf0';
+    ctx.fillRect(-7,-1,2,4); ctx.fillRect(5,-1,2,4);
+    // head
+    ctx.fillStyle = '#d8bea8'; roundRect(-4,-9,8,7,2,true,false);
+    // visor/hair
+    ctx.fillStyle = '#1a2233'; ctx.fillRect(-4,-9,8,2.5);
+    ctx.fillStyle = isMe ? '#48f2ff' : '#ff8ae8'; ctx.fillRect(-3,-7,6,1.8);
+    // backpack
+    ctx.fillStyle='#2a3348'; ctx.fillRect(-8,-2,2,7);
+
+    // weapon
+    ctx.save();
+    ctx.rotate(dir);
+    const w = p.weapon || {type:'melee', id:'pipe'};
+    if (w.type === 'ranged') {
+      ctx.fillStyle='#8fa2bf'; ctx.fillRect(2,-1.5,9,3);
+      ctx.fillStyle='#3a465d'; ctx.fillRect(0,-2,4,4);
+      ctx.fillStyle=rarityColor(w.rarity); ctx.fillRect(8,-1,2,2);
+    } else {
+      ctx.strokeStyle = rarityColor(w.rarity) || '#dbe7ff'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(2,0); ctx.lineTo(13, -2); ctx.stroke();
+      ctx.strokeStyle='#6a7488'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(2,0); ctx.lineTo(5,0); ctx.stroke();
+    }
+    ctx.restore();
+
+    // shield visual
+    if (p.shield) {
+      ctx.strokeStyle='rgba(125,211,255,0.9)'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.arc(0,0,11, -0.8, 0.8); ctx.stroke();
+      ctx.strokeStyle='rgba(125,211,255,0.25)'; ctx.beginPath(); ctx.arc(0,0,13, -0.9,0.9); ctx.stroke();
+    }
+    ctx.restore();
+
+    // roll trail
+    if (roll) {
+      ctx.strokeStyle = isMe ? 'rgba(120,220,255,0.5)' : 'rgba(220,160,255,0.4)';
+      ctx.beginPath(); ctx.arc(px+8,py+10,12,0,Math.PI*2); ctx.stroke();
+    }
+
     // hp
-    ctx.fillStyle='#000'; ctx.fillRect(px-2,py-6,20,3);
-    ctx.fillStyle='#7dff9a'; ctx.fillRect(px-2,py-6,20*clamp((p.hp||0)/(p.maxHp||1),0,1),3);
+    ctx.fillStyle='#000'; ctx.fillRect(px-2,py-8,20,3);
+    ctx.fillStyle='#7dff9a'; ctx.fillRect(px-2,py-8,20*clamp((p.hp||0)/(p.maxHp||1),0,1),3);
     // name
-    drawLabel(px+8, py-10, p.name, isMe ? '#9ff7ff' : '#ffd5ff');
+    drawLabel(px+8, py-11, p.name, isMe ? '#9ff7ff' : '#ffd5ff');
   }
 
   function drawEnemy(e){
@@ -642,19 +782,31 @@
   function setupJoin(){
     byId('name-input').value = state.name;
     byId('room-input').value = state.room;
-    byId('join-btn').addEventListener('click', () => {
-      state.name = (byId('name-input').value || '').trim() || state.name;
+
+    const doJoin = () => {
+      state.name = (byId('name-input').value || '').trim().slice(0,16) || state.name;
       state.room = ((byId('room-input').value || '').trim() || 'lobby').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,16) || 'lobby';
+      localStorage.setItem('cs_name', state.name);
+      localStorage.setItem('cs_room', state.room);
       const url = new URL(location.href);
       url.searchParams.set('room', state.room);
       history.replaceState({}, '', url);
       byId('name-modal').classList.add('hidden');
       connect();
-    });
-    // auto-join if room specified
+    };
+
+    byId('join-btn').addEventListener('click', doJoin);
+    byId('name-input').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); doJoin(); }});
+    byId('room-input').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); doJoin(); }});
+
+    // Invite link: auto-join immediately (important for external users opening shared link).
     if (qs.get('room')) {
+      const saved = (localStorage.getItem('cs_name')||'').trim();
+      state.name = (saved || state.name || ('Runner-' + Math.floor(Math.random()*900+100))).slice(0,16);
+      byId('name-input').value = state.name;
       byId('name-modal').classList.add('hidden');
       connect();
+      return;
     }
   }
 

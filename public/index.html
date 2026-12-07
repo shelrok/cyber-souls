@@ -64,9 +64,9 @@
         </section>
 
         <section class="panel">
-          <div class="panel-title">Инвентарь <span class="muted">(I / 1-6)</span></div>
+          <div class="panel-title-row"><div class="panel-title" style="margin:0">Инвентарь <span class="muted">(I / 1-6)</span></div><button id="open-inv-btn" class="btn btn-small">Открыть</button></div>
           <div id="inventory" class="inventory"></div>
-          <div class="small muted">E — подобрать/терминал/контейнер. H — стимпак. ПКМ — блок.</div>
+          <div class="small muted">E — подобрать/терминал/контейнер. H — стимпак. ПКМ — блок. Shift/K — перекат.</div>
         </section>
 
         <section class="panel">
@@ -105,6 +105,7 @@
           <button class="btn btn-small" data-upgrade="vit">+VIT (HP)</button>
           <button class="btn btn-small" data-upgrade="str">+STR (урон)</button>
           <button class="btn btn-small" data-upgrade="dex">+DEX (стамина/скорость атак)</button>
+          <button class="btn btn-small gold" id="upgrade-weapon">Улучшить оружие</button>
           <span id="upgrade-cost" class="muted small"></span>
         </div>
         <div id="inventory-full" class="inventory-full"></div>
@@ -113,12 +114,20 @@
 
     <div id="name-modal" class="modal">
       <div class="modal-card name-card">
-        <div class="panel-title">Вход в Neon District</div>
-        <div class="small muted" style="margin-bottom:10px">Введите ник и код комнаты. Друзья должны открыть ту же ссылку/комнату.</div>
-        <label class="field"><span>Ник</span><input id="name-input" class="input" maxlength="16" placeholder="Runner" /></label>
-        <label class="field"><span>Комната</span><input id="room-input" class="input" maxlength="16" placeholder="abc123" /></label>
-        <div class="modal-actions">
-          <button id="join-btn" class="btn">Подключиться</button>
+        <div class="lobby-hero">
+          <div>
+            <div class="lobby-title">CYBER<span style="color:#ff4fd8">SOULS</span></div>
+            <div class="lobby-sub">Кооперативный 2D souls-like в неоновом районе. Зайди с друзьями в одну комнату, бей боссов, лутайся и не умирай зря.</div>
+          </div>
+          <div class="lobby-pill">CO-OP 1-4 • WS • REALTIME</div>
+        </div>
+        <div class="lobby-grid">
+          <label class="field"><span>Никнейм</span><input id="name-input" class="input" maxlength="16" placeholder="Runner" /></label>
+          <label class="field"><span>Код комнаты</span><input id="room-input" class="input" maxlength="16" placeholder="abc123" /></label>
+        </div>
+        <div class="lobby-actions">
+          <div class="lobby-tip">Совет: отправь другу ссылку вида<br><code>?room=abc123</code> — он попадёт в ту же сессию.</div>
+          <button id="join-btn" class="btn">Войти в район</button>
         </div>
       </div>
     </div>

@@ -159,3 +159,31 @@ code { color:#9fe8ff; }
 @media (max-width: 700px) {
   #minimap { width:120px; height:84px; }
 }
+
+.inv-left{display:flex;gap:8px;align-items:flex-start;}
+.ico{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;background:#0b1220;border:1px solid #3a4a68;border-radius:4px;font-size:13px;flex:0 0 auto;color:#dbe7ff;}
+.ico.big{width:30px;height:30px;font-size:16px;}
+.inv-card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;}
+.btn.gold{border-color:#8a6a2a;color:#ffd86a;}
+.btn.gold:hover{background:rgba(255,216,106,0.08);}
+
+/* nicer lobby */
+.name-card{position:relative;overflow:hidden;background:linear-gradient(180deg, rgba(16,24,42,.96), rgba(8,12,22,.96));}
+.name-card:before{content:"";position:absolute;inset:-40%;background:radial-gradient(circle at 20% 30%, rgba(72,242,255,.18), transparent 30%), radial-gradient(circle at 80% 40%, rgba(255,79,216,.16), transparent 28%);pointer-events:none;}
+.name-card > *{position:relative;}
+.lobby-hero{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px;}
+.lobby-title{font-size:28px;color:#7ff6ff;letter-spacing:2px;text-shadow:0 0 14px rgba(72,242,255,.25);}
+.lobby-sub{color:#9fb0d8;font-size:12px;line-height:1.5;margin-top:6px;max-width:340px;}
+.lobby-pill{border:1px solid #35506f;color:#9fd8ff;padding:6px 8px;font-size:11px;background:rgba(10,18,30,.7);}
+.lobby-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.lobby-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;}
+.lobby-tip{font-size:11px;color:#8ea2c8;line-height:1.5;}
+
+/* better modal look */
+.modal-card{box-shadow:0 10px 40px rgba(0,0,0,.45);}
+.inventory-full .inv-card{transition:transform .08s ease, border-color .08s ease;}
+.inventory-full .inv-card:hover{transform:translateY(-1px);border-color:#6d8fc0;}
+.inv-item{align-items:center;}
+
+.panel-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+#minimap{box-shadow:0 0 0 1px rgba(72,242,255,.15), 0 0 18px rgba(72,242,255,.08);}
