@@ -352,14 +352,26 @@
   function rand(a,b){ return Math.random()*(b-a)+a; }
 
   // ---------------- RENDER ----------------
+  const smooth = { players:new Map(), enemies:new Map() };
+  function lerp(a,b,t){ return a + (b-a)*t; }
+  function smoothPos(map, key, x, y, t=0.28){
+    const p = map.get(key);
+    if (!p) { map.set(key,{x,y}); return {x,y}; }
+    // snap if too far (teleport/respawn)
+    if (Math.hypot(x-p.x, y-p.y) > 120) { p.x=x; p.y=y; return p; }
+    p.x = lerp(p.x, x, t); p.y = lerp(p.y, y, t); return p;
+  }
   function updateCamera(){
     const me = state.me;
     const worldW = state.map.w*TILE, worldH = state.map.h*TILE;
     const viewW = canvas.width, viewH = canvas.height;
-    const tx = me ? me.x+8 : worldW/2;
-    const ty = me ? me.y+8 : worldH/2;
-    state.cam.x = clamp(tx - viewW/2, 0, Math.max(0, worldW - viewW));
-    state.cam.y = clamp(ty - viewH/2, 0, Math.max(0, worldH - viewH));
+    const meDraw = me ? smoothPos(smooth.players, me.id, me.x, me.y, 0.35) : null;
+    const tx = meDraw ? meDraw.x+8 : worldW/2;
+    const ty = meDraw ? meDraw.y+8 : worldH/2;
+    const targetX = clamp(tx - viewW/2, 0, Math.max(0, worldW - viewW));
+    const targetY = clamp(ty - viewH/2, 0, Math.max(0, worldH - viewH));
+    state.cam.x = lerp(state.cam.x || targetX, targetX, 0.2);
+    state.cam.y = lerp(state.cam.y || targetY, targetY, 0.2);
     state.mouse.worldX = state.cam.x + state.mouse.x;
     state.mouse.worldY = state.cam.y + state.mouse.y;
   }
@@ -429,7 +441,8 @@
     // enemies
     for (const e of state.enemies){
       if (!e.alive) continue;
-      drawEnemy(e);
+      const sp = smoothPos(smooth.enemies, e.uid, e.x, e.y, 0.22);
+      drawEnemy({ ...e, x:sp.x, y:sp.y });
     }
 
     // ghosts
@@ -441,7 +454,8 @@
 
     // players
     for (const p of state.players){
-      drawPlayer(p, p.id===state.playerId);
+      const sp = smoothPos(smooth.players, p.id, p.x, p.y, p.id===state.playerId ? 0.35 : 0.22);
+      drawPlayer({ ...p, x:sp.x, y:sp.y }, p.id===state.playerId);
     }
 
     // projectiles
