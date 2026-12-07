@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CYBER SOULS // Neon District</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div>
+        <div class="logo">CYBER<span>SOULS</span></div>
+        <div class="tag">NEON DISTRICT // 2D SOULS-LIKE</div>
+      </div>
+      <div class="topbar-right">
+        <span id="zone-name">Сектор: —</span>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="game-wrap">
+        <canvas id="game" width="800" height="480"></canvas>
+        <div id="overlay" class="overlay hidden">
+          <div class="overlay-card">
+            <div id="overlay-title" class="overlay-title"></div>
+            <div id="overlay-text" class="overlay-text"></div>
+            <button id="overlay-btn" class="btn">Продолжить</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="hud">
+        <section class="panel">
+          <div class="panel-title">Статус</div>
+          <div class="bar-row">
+            <span class="bar-label">HP</span>
+            <div class="bar"><div id="hp-bar" class="bar-fill hp"></div></div>
+            <span id="hp-text" class="bar-val">0/0</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">EN</span>
+            <div class="bar"><div id="st-bar" class="bar-fill st"></div></div>
+            <span id="st-text" class="bar-val">0/0</span>
+          </div>
+          <div class="stats-grid">
+            <div>Ур. <b id="lvl">1</b></div>
+            <div>Кредиты <b id="credits">0</b></div>
+            <div>Стимпаки <b id="stims">0</b></div>
+            <div>Осколки <b id="shards">0</b></div>
+          </div>
+          <div class="weapon-box">
+            <div class="weapon-label">Оружие</div>
+            <div id="weapon-name" class="weapon-name">—</div>
+            <div id="weapon-stats" class="weapon-stats"></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">Инвентарь <span class="muted">(I / 1-5)</span></div>
+          <div id="inventory" class="inventory"></div>
+          <div class="muted small">E — поднять / активировать терминал. H — стимпак.</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">Журнал</div>
+          <div id="log" class="log"></div>
+        </section>
+
+        <section class="panel controls">
+          <div class="panel-title">Управление</div>
+          <div>WASD/Стрелки — движение</div>
+          <div>ЛКМ / J — атака</div>
+          <div>Shift / K — рывок</div>
+          <div>E — подобрать / терминал</div>
+          <div>I — открыть/закрыть инвентарь</div>
+          <div>1-5 — экипировать</div>
+          <div>H — стимпак</div>
+        </section>
+      </aside>
+    </main>
+
+    <div id="inventory-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div class="panel-title" style="margin:0">Инвентарь</div>
+          <button id="inv-close" class="btn btn-small">Закрыть (I)</button>
+        </div>
+        <div id="inventory-full" class="inventory-full"></div>
+        <div class="muted small" style="margin-top:10px">Клик по оружию — экипировать. Экипированное отмечено цветом.</div>
+      </div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>

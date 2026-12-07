@@ -1,0 +1,32 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: cyber-souls-gateway
+  namespace: cyber-souls
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts:
+        - "cyber-souls.95.165.105.224.nip.io"
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: cyber-souls
+  namespace: cyber-souls
+spec:
+  hosts:
+    - "cyber-souls.95.165.105.224.nip.io"
+  gateways:
+    - cyber-souls-gateway
+  http:
+    - route:
+        - destination:
+            host: cyber-souls.cyber-souls.svc.cluster.local
+            port:
+              number: 80
