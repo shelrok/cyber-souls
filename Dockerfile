@@ -4,6 +4,7 @@ ENV NODE_ENV=production
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 COPY server.js ./
+COPY redis-client.js ./
 COPY public ./public
 RUN addgroup -S app && adduser -S app -G app && chown -R app:app /app
 USER app

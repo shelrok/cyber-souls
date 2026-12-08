@@ -4,8 +4,11 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { WebSocketServer } = require('ws');
+const RedisKV = require('./redis-client');
 
 const PORT = process.env.PORT || 8080;
+const REDIS_URL = process.env.REDIS_URL || '';
+const redis = REDIS_URL ? new RedisKV(REDIS_URL) : null;
 const TICK_HZ = 20;
 const SNAPSHOT_HZ = 10;
 const TILE = 32;
@@ -18,7 +21,7 @@ const WORLD_H = MAP_H * TILE;
 const app = express();
 app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
-app.get('/healthz', (_req, res) => res.status(200).json({ ok: true, rooms: rooms.size, ts: Date.now() }));
+app.get('/healthz', (_req, res) => res.status(200).json({ ok: true, rooms: rooms.size, redis: !!(redis && redis.ready), ts: Date.now() }));
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
@@ -182,6 +185,62 @@ function createRoom(code){
   seedRoom(room);
   return room;
 }
+
+// ---------- Redis room persistence ----------
+function serializeRoom(room){
+  return JSON.stringify({
+    v: 1,
+    savedAt: now(),
+    enemies: room.enemies,
+    items: room.items,
+    chests: room.chests,
+    terminals: room.terminals,
+    ghosts: room.ghosts,
+    chat: room.chat.slice(-20),
+  });
+}
+
+async function saveRoom(room){
+  if (!redis || !redis.ready) return;
+  try {
+    await redis.set(`cs:room:${room.code}`, serializeRoom(room));
+    await redis.sadd('cs:rooms', room.code);
+  } catch (err) {
+    console.warn('redis save failed:', err.message);
+  }
+}
+
+async function restoreRooms(){
+  if (!redis) return;
+  const codes = await redis.smembers('cs:rooms');
+  for (const code of codes || []) {
+    try {
+      const raw = await redis.get(`cs:room:${code}`);
+      if (!raw) continue;
+      const data = JSON.parse(raw);
+      const room = createRoom(code);
+      if (Array.isArray(data.enemies)) room.enemies = data.enemies;
+      if (Array.isArray(data.items)) room.items = data.items;
+      if (Array.isArray(data.chests)) room.chests = data.chests;
+      if (Array.isArray(data.terminals)) room.terminals = data.terminals;
+      if (Array.isArray(data.ghosts)) room.ghosts = data.ghosts;
+      if (Array.isArray(data.chat)) room.chat = data.chat;
+      room.players = new Map();
+      room.sockets = new Map();
+      room.lastActive = now();
+      rooms.set(code, room);
+      console.log(`Redis: restored room ${code}`);
+    } catch (err) {
+      console.warn(`redis restore failed for ${code}:`, err.message);
+    }
+  }
+}
+
+setInterval(() => {
+  for (const room of rooms.values()) {
+    if (room.players.size > 0) saveRoom(room);
+  }
+}, 5000).unref();
 
 function makeEnemy(def){
   return {
@@ -811,7 +870,11 @@ function tickRoom(room, dt){
 setInterval(() => {
   const dt = 1000 / TICK_HZ;
   for (const room of rooms.values()) {
-    if (room.players.size === 0 && now() - room.lastActive > 5*60*1000) { rooms.delete(room.code); continue; }
+    if (room.players.size === 0 && now() - room.lastActive > 5*60*1000) {
+      rooms.delete(room.code);
+      if (redis && redis.ready) { redis.del(`cs:room:${room.code}`).catch(()=>{}); redis.srem('cs:rooms', room.code).catch(()=>{}); }
+      continue;
+    }
     tickRoom(room, dt);
   }
 }, 1000 / TICK_HZ);
@@ -876,9 +939,23 @@ wss.on('connection', (ws, req) => {
       sys(room2, `${pl.name} отключился. Остался призрак.`);
     }
     room2.lastActive = now();
+    if (room2.players.size === 0) saveRoom(room2);
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Cyber Souls server listening on ${PORT}`);
-});
+async function boot(){
+  if (redis) {
+    try {
+      await redis.connect(4000);
+      await restoreRooms();
+      console.log('Redis connected for room persistence');
+    } catch (err) {
+      console.warn('Redis unavailable, running in-memory:', err.message);
+    }
+  }
+  server.listen(PORT, () => {
+    console.log(`Cyber Souls server listening on ${PORT}`);
+  });
+}
+
+boot();

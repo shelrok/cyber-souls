@@ -13,6 +13,16 @@ spec:
         protocol: HTTP
       hosts:
         - "cyber-souls.95.165.105.224.nip.io"
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      hosts:
+        - "cyber-souls.95.165.105.224.nip.io"
+      tls:
+        mode: SIMPLE
+        # Istio resolves credentialName in the ingress-gateway namespace (istio-system).
+        credentialName: cyber-souls-tls
 ---
 apiVersion: networking.istio.io/v1
 kind: VirtualService

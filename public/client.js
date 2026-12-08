@@ -42,6 +42,18 @@
 
   function byId(id){ return document.getElementById(id); }
   function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+  function roundRect(x,y,w,h,r,fill,stroke){
+    r = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+    if (fill) ctx.fill();
+    if (stroke) ctx.stroke();
+  }
   function now(){ return performance.now(); }
   function esc(s){ return String(s).replace(/[&<>"]/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
 
@@ -155,7 +167,15 @@
 
   // ---------------- UI ----------------
   function updateInvite(){
-    const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.room)}`;
+    // Bare-IP HTTPS on this cluster is captured by another wildcard VirtualService,
+    // so always hand out the canonical nip.io origin. Keep localhost for local dev.
+    const canonicalHost = 'cyber-souls.95.165.105.224.nip.io';
+    const host = location.hostname;
+    const bareIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    const origin = (bareIp || host === canonicalHost)
+      ? `https://${canonicalHost}`
+      : location.origin;
+    const url = `${origin}${location.pathname}?room=${encodeURIComponent(state.room)}`;
     byId('invite-link').value = url;
   }
   byId('copy-link').addEventListener('click', async () => {

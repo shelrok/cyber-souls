@@ -3,3 +3,5 @@
 /tmp/
 node_modules/
 public/game.legacy.js
+public/.well-known/acme-challenge/*
+!public/.well-known/acme-challenge/.gitkeep

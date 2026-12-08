@@ -138,7 +138,9 @@ canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; 
 .players-list { display:flex; flex-direction:column; gap:4px; font-size:12px; }
 .player-row { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid #1e2940; }
 .player-row .dot { width:8px; height:8px; border-radius:50%; background:#7dffb0; flex:0 0 auto; }
-.invite-row { display:flex; gap:6px; margin-top:8px; }
+.invite-row { display:flex; gap:6px; margin-top:8px; align-items:flex-start; }
+.invite-link { flex:1 1 auto; min-width:0; resize:none; font-size:10px; line-height:1.45; padding:6px 8px; word-break:break-all; }
+.invite-row .btn { flex:0 0 auto; }
 .input {
   width:100%; background:#0a1020; color:#e8f1ff; border:1px solid #33415f; border-radius:4px;
   padding:8px 10px; font-family:inherit; font-size:12px;

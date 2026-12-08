@@ -6,3 +6,4 @@ Dockerfile
 k8s
 README.md
 public/game.legacy.js
+public/.well-known

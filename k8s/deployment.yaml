@@ -24,11 +24,18 @@ spec:
         fsGroup: 10001
       containers:
         - name: web
-          image: cyber-souls:v2
+          image: cyber-souls:v3
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               name: http
+          env:
+            - name: REDIS_URL
+              value: redis://redis.cyber-souls.svc.cluster.local:6379
+          volumeMounts:
+            - name: acme-challenge
+              mountPath: /app/public/.well-known
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /healthz
@@ -53,3 +60,8 @@ spec:
             readOnlyRootFilesystem: false
             capabilities:
               drop: ["ALL"]
+      volumes:
+        - name: acme-challenge
+          hostPath:
+            path: /root/cyber-souls-game/public/.well-known
+            type: DirectoryOrCreate
