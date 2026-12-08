@@ -2,11 +2,13 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090b12" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23090b12'/%3E%3Ctext x='32' y='42' font-family='monospace' font-size='26' font-weight='bold' text-anchor='middle' fill='%2348f2ff'%3ECS%3C/text%3E%3C/svg%3E" />
   <title>CYBER SOULS // Co-op</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="lobby">
   <div id="app">
     <header class="topbar">
       <div>
@@ -23,6 +25,44 @@
       <div class="game-wrap">
         <canvas id="game" width="960" height="540"></canvas>
         <canvas id="minimap" width="180" height="126"></canvas>
+
+        <div id="mobile-vitals" class="mobile-vitals">
+          <div class="mv-track"><div id="mv-hp" class="mv-fill hp"></div></div>
+          <div class="mv-track"><div id="mv-st" class="mv-fill st"></div></div>
+          <div class="mv-meta"><span id="mv-lvl">Lv.1</span><span id="mv-stim">✚ 0</span><span id="mv-credits">¤ 0</span></div>
+        </div>
+
+        <div id="game-story" class="game-story" role="button" tabindex="0" aria-label="Открыть хронику района">
+          <div id="game-story-chapter" class="game-story-chapter">Глава I // ПРОБУЖДЕНИЕ</div>
+          <div id="game-story-objective" class="game-story-objective">Найди Стражей района.</div>
+          <div id="game-story-cores" class="game-story-cores">0/3 ядра</div>
+        </div>
+
+        <div id="boss-banner" class="boss-banner hidden">
+          <div class="boss-banner-kicker">ТРЕВОГА // СТРАЖ РАЙОНА</div>
+          <div id="boss-banner-title" class="boss-banner-title">СТРАЖ АРЕНЫ</div>
+          <div id="boss-banner-quote" class="boss-banner-quote">«Песок помнит каждого...»</div>
+        </div>
+
+        <div id="touch-ui" class="touch-ui" aria-hidden="true">
+          <div id="touch-stick" class="touch-stick">
+            <div class="touch-stick-ring"></div>
+            <div id="touch-knob" class="touch-knob"></div>
+            <span class="touch-stick-label">MOVE</span>
+          </div>
+          <div class="touch-actions">
+            <button class="tbtn tbtn-block" data-touch="block" type="button"><span>BLOCK</span><small>держать</small></button>
+            <button class="tbtn tbtn-attack" data-touch="attack" type="button"><span>ATK</span><small>атака</small></button>
+            <button class="tbtn" data-touch="dash" type="button"><span>ROLL</span><small>рывок</small></button>
+            <button class="tbtn" data-touch="interact" type="button"><span>E</span><small>действие</small></button>
+            <button class="tbtn" data-touch="stim" type="button"><span>H</span><small>стимпак</small></button>
+            <button class="tbtn tbtn-small" data-touch="inventory" type="button"><span>INV</span><small>инвентарь</small></button>
+          </div>
+          <button id="touch-respawn" class="touch-respawn hidden" type="button">ВОЗРОДИТЬСЯ</button>
+        </div>
+
+        <div id="rotate-hint" class="rotate-hint">Поверни телефон горизонтально — так видно больше района</div>
+
         <div id="overlay" class="overlay hidden">
           <div class="overlay-card">
             <div id="overlay-title" class="overlay-title"></div>
@@ -49,6 +89,16 @@
             <div id="weapon-name" class="weapon-name">-</div>
             <div id="equip-stats" class="weapon-stats"></div>
           </div>
+        </section>
+
+        <section class="panel story-panel">
+          <div class="panel-title-row">
+            <div class="panel-title" style="margin:0">Сюжет</div>
+            <button id="chronicle-btn" class="btn btn-small" type="button">Хроника</button>
+          </div>
+          <div id="story-chapter" class="story-chapter">Глава I // ПРОБУЖДЕНИЕ</div>
+          <div id="story-objective" class="story-objective">Найди Стражей района и вырви три ядра питания.</div>
+          <div id="story-cores" class="story-cores"></div>
         </section>
 
         <section class="panel">
@@ -80,14 +130,13 @@
 
         <section class="panel controls">
           <div class="panel-title">Управление</div>
-          <div>WASD/Стрелки — движение</div>
-          <div>ЛКМ / J — атака</div>
-          <div>ПКМ — блок (щит)</div>
-          <div>Shift / K — рывок (i-frames)</div>
-          <div>E — подобрать / терминал / контейнер / вернуть кредиты</div>
-          <div>I — инвентарь, 1-6 — экипировать</div>
-          <div>H — стимпак, R — возродиться у терминала (после смерти)</div>
-          <div>U — прокачка (меню в инвентаре)</div>
+          <div class="desktop-help">WASD/Стрелки — движение</div>
+          <div class="desktop-help">ЛКМ / J — атака, ПКМ — блок</div>
+          <div class="desktop-help">Shift / K — кувырок (i-frames)</div>
+          <div class="desktop-help">E — действие, H — стимпак, I — инвентарь</div>
+          <div class="touch-help">Стик слева — движение. ATK — атака с авто-прицелом.</div>
+          <div class="touch-help">ROLL — кувырок, BLOCK — держать щит, E/H — действия.</div>
+          <div class="desktop-help">R — возродиться, 1-6 — экипировать, Enter — чат</div>
         </section>
       </aside>
     </main>
@@ -112,6 +161,19 @@
       </div>
     </div>
 
+    <div id="story-modal" class="modal hidden">
+      <div class="modal-card story-card">
+        <div class="modal-head">
+          <div>
+            <div class="panel-title" style="margin:0">Хроника района</div>
+            <div class="small muted">Что произошло в NEON DISTRICT и кто держит ядра.</div>
+          </div>
+          <button id="story-close" class="btn btn-small" type="button">Закрыть</button>
+        </div>
+        <div id="story-body" class="story-body"></div>
+      </div>
+    </div>
+
     <div id="name-modal" class="modal">
       <div class="modal-card name-card">
         <div class="lobby-hero">
@@ -132,6 +194,7 @@
       </div>
     </div>
   </div>
+  <script src="art.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

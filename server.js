@@ -17,6 +17,41 @@ const MAP_H = 42;
 const MAX_PLAYERS = 4;
 const WORLD_W = MAP_W * TILE;
 const WORLD_H = MAP_H * TILE;
+const PLAYER_SPEED = 120;
+const DASH_SPEED = 330;
+const DASH_TIME = 160;
+const DASH_COOLDOWN = 750;
+const ATTACK_ANIM_MELEE = 240;
+const ATTACK_ANIM_RANGED = 150;
+
+// Room-wide narrative state. Kept on the server so co-op players see the same story.
+const BOSS_STORY = {
+  warden: {
+    title: 'СТРАЖ АРЕНЫ',
+    quote: '«Песок помнит каждого, кто не вернулся с арены».',
+    core: 'Ядро Арены',
+    defeat: 'Ядро Арены вырвано из корпуса Стража. Южный сектор обесточен.',
+  },
+  overseer: {
+    title: 'ОВЕРЗИР MK-III',
+    quote: '«Район — это актив. Жители — это расходники».',
+    core: 'Корп-ядро',
+    defeat: 'Оверзир падает с крыши. Корп-ядро транслирует украденные воспоминания района.',
+  },
+  phantom: {
+    title: 'ФАНТОМ-СЕТКА',
+    quote: '«Я не умирала. Я просто стала резервной копией».',
+    core: 'Ядро Сети',
+    defeat: 'Фантом рассыпается на глитчи. Последнее ядро свободно.',
+  },
+};
+
+const TERMINAL_LORE = {
+  t1: 'Терминал «Убежище»: «Бегуны! Корпор закрыл район. Три Стража держат ядра питания. Без них отсюда не выйти».',
+  t2: 'Терминал «Рынок»: «Они переписывают души на сервера. Если увидишь свой силуэт без тебя — беги».',
+  t3: 'Терминал «Арена»: «Страж Арены не спит уже двенадцать лет. Его топор питается страхом зрителей».',
+  t4: 'Терминал «Крыша»: «Оверзир слушает только Корпор. Сними его — и дождь в районе впервые станет чистым».',
+};
 
 const app = express();
 app.disable('x-powered-by');
@@ -98,8 +133,9 @@ function makeMap() {
   carve(14,34,10,5,T.METAL); carve(24,35,2,4,T.ALLEY); carve(28,36,8,2,T.ALLEY);
   // north boss arena
   carve(40,3,9,6,T.METAL); carve(44,9,2,4,T.METAL);
-  // phantom room
-  carve(49,33,8,6,T.METAL); carve(48,35,2,2,T.ALLEY);
+  // phantom room: west door must cut through the whole outer wall,
+  // otherwise the boss sits in a sealed box and cannot be reached.
+  carve(49,33,8,6,T.METAL); carve(46,35,4,2,T.ALLEY); carve(49,30,2,3,T.ALLEY);
   // hazards
   carve(31,24,3,2,T.ACID); carve(18,14,2,2,T.HAZARD); carve(45,28,2,2,T.HAZARD); carve(38,36,2,2,T.ACID);
   // doors/openings
@@ -142,11 +178,22 @@ function createPlayer(name, spawn) {
     dashCd: 0,
     dashTime: 0,
     dashVx: 0, dashVy: 0,
+    rollDir: 0,
+    attackAnim: 0,
+    attackDur: 0,
+    attackKind: null,
+    attackDir: 0,
+    vx: 0, vy: 0,
     invuln: 0,
     dead: false,
     blood: null, // {x,y,credits}
     spawn: { ...spawn },
-    input: { up:false,down:false,left:false,right:false,aimX:spawn.x,aimY:spawn.y,dash:false,attack:false,block:false },
+    input: {
+      up:false, down:false, left:false, right:false,
+      mx:0, my:0,
+      aimX:spawn.x, aimY:spawn.y,
+      dash:false, attack:false, block:false,
+    },
     lastSeen: now(),
     score: { kills:0, bossKills:0, deaths:0 },
   };
@@ -181,6 +228,14 @@ function createRoom(code){
     ],
     chat: [],
     tick: 0,
+    story: {
+      version: 1,
+      total: 3,
+      cores: 0,
+      defeated: [],
+      ending: false,
+      startedAt: now(),
+    },
   };
   seedRoom(room);
   return room;
@@ -197,6 +252,7 @@ function serializeRoom(room){
     terminals: room.terminals,
     ghosts: room.ghosts,
     chat: room.chat.slice(-20),
+    story: room.story,
   });
 }
 
@@ -225,6 +281,17 @@ async function restoreRooms(){
       if (Array.isArray(data.terminals)) room.terminals = data.terminals;
       if (Array.isArray(data.ghosts)) room.ghosts = data.ghosts;
       if (Array.isArray(data.chat)) room.chat = data.chat;
+      if (data.story && typeof data.story === 'object') {
+        const defeated = Array.isArray(data.story.defeated) ? data.story.defeated : [];
+        const cores = clamp(Math.max(Number(data.story.cores) || 0, defeated.length), 0, 3);
+        room.story = {
+          ...room.story,
+          ...data.story,
+          defeated,
+          cores,
+          ending: !!data.story.ending || cores >= room.story.total,
+        };
+      }
       room.players = new Map();
       room.sockets = new Map();
       room.lastActive = now();
@@ -266,14 +333,14 @@ function seedRoom(room){
   room.enemies = [
     makeEnemy({id:'p1',name:'Уличный панк',type:'punk',x:12*TILE,y:10*TILE,w:16,h:16,maxHp:36,dmg:8,speed:58,range:20,xp:16,credits:7,aggro:170}),
     makeEnemy({id:'p2',name:'Уличный панк',type:'punk',x:23*TILE,y:10*TILE,w:16,h:16,maxHp:36,dmg:8,speed:58,range:20,xp:16,credits:7,aggro:170}),
-    makeEnemy({id:'p3',name:'Уличный панк',type:'punk',x:22*TILE,y:19*TILE,w:16,h:16,maxHp:40,dmg:9,speed:60,range:20,xp:18,credits:8,aggro:170}),
-    makeEnemy({id:'d1',name:'Дрон-охранник',type:'drone',x:32*TILE,y:8*TILE,w:16,h:16,maxHp:30,dmg:10,speed:48,range:180,xp:20,credits:9,aggro:240,ranged:true}),
+    makeEnemy({id:'p3',name:'Уличный панк',type:'punk',x:22*TILE,y:20*TILE,w:16,h:16,maxHp:40,dmg:9,speed:60,range:20,xp:18,credits:8,aggro:170}),
+    makeEnemy({id:'d1',name:'Дрон-охранник',type:'drone',x:32*TILE,y:9*TILE,w:16,h:16,maxHp:30,dmg:10,speed:48,range:180,xp:20,credits:9,aggro:240,ranged:true}),
     makeEnemy({id:'d2',name:'Дрон-охранник',type:'drone',x:47*TILE,y:15*TILE,w:16,h:16,maxHp:32,dmg:10,speed:50,range:190,xp:22,credits:10,aggro:250,ranged:true}),
     makeEnemy({id:'d3',name:'Дрон-охранник',type:'drone',x:13*TILE,y:28*TILE,w:16,h:16,maxHp:32,dmg:10,speed:50,range:190,xp:22,credits:10,aggro:240,ranged:true}),
     makeEnemy({id:'b1',name:'Кибер-громила',type:'brute',x:9*TILE,y:27*TILE,w:18,h:18,maxHp:80,dmg:17,speed:42,range:24,xp:36,credits:15,aggro:170}),
-    makeEnemy({id:'b2',name:'Кибер-громила',type:'brute',x:35*TILE,y:28*TILE,w:18,h:18,maxHp:85,dmg:18,speed:42,range:24,xp:38,credits:16,aggro:170}),
+    makeEnemy({id:'b2',name:'Кибер-громила',type:'brute',x:35*TILE,y:27*TILE,w:18,h:18,maxHp:85,dmg:18,speed:42,range:24,xp:38,credits:16,aggro:170}),
     makeEnemy({id:'s1',name:'Снайпер Корп',type:'sniper',x:52*TILE,y:13*TILE,w:16,h:16,maxHp:38,dmg:18,speed:40,range:320,xp:30,credits:14,aggro:340,ranged:true,sniper:true}),
-    makeEnemy({id:'s2',name:'Снайпер Корп',type:'sniper',x:40*TILE,y:24*TILE,w:16,h:16,maxHp:38,dmg:18,speed:40,range:320,xp:30,credits:14,aggro:340,ranged:true,sniper:true}),
+    makeEnemy({id:'s2',name:'Снайпер Корп',type:'sniper',x:41*TILE,y:24*TILE,w:16,h:16,maxHp:38,dmg:18,speed:40,range:320,xp:30,credits:14,aggro:340,ranged:true,sniper:true}),
     // bosses
     makeEnemy({id:'warden',name:'Страж Арены',type:'boss',boss:true,x:18*TILE,y:35*TILE,w:24,h:24,maxHp:320,dmg:22,speed:54,range:30,xp:160,credits:90,aggro:320,dropWeapon:'wardenAxe'}),
     makeEnemy({id:'overseer',name:'Оверзир MK-III',type:'boss2',boss:true,x:44*TILE,y:5*TILE,w:24,h:24,maxHp:360,dmg:20,speed:48,range:220,xp:200,credits:120,aggro:360,ranged:true,dropWeapon:'overseerBlade'}),
@@ -289,7 +356,7 @@ function seedRoom(room){
   dropStim(25*TILE,16*TILE);
   dropWeapon(33*TILE,18*TILE,'blade');
   dropStim(10*TILE,27*TILE);
-  dropWeapon(36*TILE,34*TILE,'smg');
+  dropWeapon(35*TILE,34*TILE,'smg');
   dropArmor(41*TILE,24*TILE,'guard');
   dropCredits(15*TILE,20*TILE);
   dropCredits(24*TILE,10*TILE);
@@ -297,13 +364,13 @@ function seedRoom(room){
   dropStim(20*TILE,37*TILE);
   dropImplant(46*TILE,7*TILE,'reflex');
   dropArmor(52*TILE,34*TILE,'jacket');
-  dropStim(30*TILE,25*TILE);
+  dropStim(33*TILE,26*TILE);
   dropCredits(28*TILE,30*TILE);
   dropWeapon(5*TILE,20*TILE,'katana');
   // chests
   room.chests = [
-    {uid:uid(),x:26*TILE+8,y:10*TILE+8,w:16,h:16,opened:false,loot:{kind:'armor',...cloneArmor('corp')}},
-    {uid:uid(),x:8*TILE+8,y:34*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
+    {uid:uid(),x:26*TILE+8,y:9*TILE+8,w:16,h:16,opened:false,loot:{kind:'armor',...cloneArmor('corp')}},
+    {uid:uid(),x:6*TILE+8,y:32*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
     {uid:uid(),x:54*TILE+8,y:36*TILE+8,w:16,h:16,opened:false,loot:{kind:'implant',...cloneImplant('vital')}},
   ];
 }
@@ -430,17 +497,47 @@ function damageEnemy(room, sourcePlayer, e, dmg, knockAng=0){
     const drops = makeLootFromEnemy(e);
     for (const d of drops) spawnRoomItem(room, e.x+e.w/2, e.y+e.h/2, d);
     sys(room, `${e.name} уничтожен.` + (e.boss ? ' Босс повержен!' : ''));
-    if (e.boss) pushEffect(room,'bossdown',{x:e.x,y:e.y,name:e.name});
+    if (e.boss) {
+      pushEffect(room,'bossdown',{x:e.x,y:e.y,name:e.name});
+      // Co-op story progression: every boss releases one district core.
+      room.story = room.story || { version:1, total:3, cores:0, defeated:[], ending:false, startedAt:now() };
+      if (!room.story.defeated.includes(e.id)) {
+        room.story.defeated.push(e.id);
+        room.story.cores = clamp(room.story.defeated.length, 0, room.story.total);
+        const lore = BOSS_STORY[e.id];
+        if (lore) {
+          sys(room, `Ядро получено: ${lore.core}. ${lore.defeat}`);
+          pushEffect(room,'text',{x:e.x+e.w/2,y:e.y-16,text:`ЯДРО: ${lore.core.toUpperCase()}`,color:'#ffd36a'});
+        }
+        if (room.story.cores >= room.story.total) {
+          room.story.ending = true;
+          sys(room, 'Все три ядра собраны. Район просыпается: корпоративная сеть падает.');
+          pushEffect(room,'text',{x:e.x+e.w/2,y:e.y-32,text:'РАЙОН СВОБОДЕН',color:'#7dffb0'});
+        }
+      }
+    }
   }
 }
 
 function rectHit(ax,ay, bx,by,bw,bh){ return ax>=bx && ax<=bx+bw && ay>=by && ay<=by+bh; }
 
 function handlePlayerAction(room, p, msg){
-  if (p.dead) return;
+  if (p.dead) {
+    // The dead player can still choose to respawn at the last terminal.
+    if (msg.type === 'respawn') respawnPlayer(room, p);
+    return;
+  }
   if (msg.type === 'input') {
     const inp = msg.input || {};
     p.input.up = !!inp.up; p.input.down = !!inp.down; p.input.left = !!inp.left; p.input.right = !!inp.right;
+    // Analog sticks (touch) take priority over digital keyboard axes.
+    const hasAnalog = Number.isFinite(inp.mx) || Number.isFinite(inp.my);
+    p.input.mx = hasAnalog
+      ? clamp(Number(inp.mx) || 0, -1, 1)
+      : (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
+    p.input.my = hasAnalog
+      ? clamp(Number(inp.my) || 0, -1, 1)
+      : (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
     if (Number.isFinite(inp.aimX)) p.input.aimX = clamp(inp.aimX, 0, WORLD_W);
     if (Number.isFinite(inp.aimY)) p.input.aimY = clamp(inp.aimY, 0, WORLD_H);
     p.input.block = !!inp.block;
@@ -577,6 +674,7 @@ function activateTerminal(room,t,p){
   // respawn normal enemies
   for (const e of room.enemies){ if(!e.boss){ e.alive=true; e.hp=e.maxHp; e.x=e.spawnX; e.y=e.spawnY; e.alert=0; e.telegraph=0; } }
   sys(room, `${p.name} активировал ${t.name}. Комната отдохнула, враги вернулись.`);
+  if (TERMINAL_LORE[t.id]) sys(room, TERMINAL_LORE[t.id]);
   pushEffect(room,'text',{x:t.x*TILE+16,y:t.y*TILE,text:'TERMINAL',color:'#48f2ff'});
 }
 
@@ -591,6 +689,10 @@ function playerAttack(room,p){
   p.attackCd = w.cd - Math.min(120, p.dex*8);
   const ang = Math.atan2(p.input.aimY - (p.y+8), p.input.aimX - (p.x+8));
   p.dir = ang;
+  p.attackDur = w.type === 'melee' ? ATTACK_ANIM_MELEE : ATTACK_ANIM_RANGED;
+  p.attackAnim = p.attackDur;
+  p.attackKind = w.type;
+  p.attackDir = ang;
 
   const bonus = p.str * 2 + (p.weaponUid===w.uid ? 0 : 0);
   if (w.type === 'melee'){
@@ -609,19 +711,28 @@ function playerAttack(room,p){
     }
   } else {
     const speed = w.projSpeed || 320;
-    room.projectiles.push({owner:'player', ownerId:p.id, x:p.x+8, y:p.y+8, vx:Math.cos(ang)*speed, vy:Math.sin(ang)*speed, dmg:w.dmg + Math.floor(p.dex*1.5), life:1000, color:'#7dffb0', source:p.name});
+    room.projectiles.push({
+      uid: uid(), kind: 'player', weaponId: w.id,
+      owner:'player', ownerId:p.id, x:p.x+8, y:p.y+8,
+      vx:Math.cos(ang)*speed, vy:Math.sin(ang)*speed,
+      dmg:w.dmg + Math.floor(p.dex*1.5), life:1000,
+      color:'#7dffb0', source:p.name,
+    });
     pushEffect(room,'muzzle',{x:p.x+8,y:p.y+8,ang,color:'#7dffb0'});
   }
 }
 
 function doDash(room,p){
   if (p.dead || p.dashCd>0 || p.st < 20 || p.dashTime>0) return;
-  let dx = (p.input.right?1:0) - (p.input.left?1:0);
-  let dy = (p.input.down?1:0) - (p.input.up?1:0);
-  if (dx===0 && dy===0){ dx=Math.cos(p.dir); dy=Math.sin(p.dir); }
+  let dx = p.input.mx;
+  let dy = p.input.my;
+  if (Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08){ dx=Math.cos(p.dir); dy=Math.sin(p.dir); }
   const l=Math.hypot(dx,dy)||1;
-  p.dashVx = (dx/l)*330; p.dashVy=(dy/l)*330;
-  p.dashTime = 160; p.dashCd = 750; p.st -= 20; p.invuln = Math.max(p.invuln, 170);
+  p.dashVx = (dx/l)*DASH_SPEED; p.dashVy=(dy/l)*DASH_SPEED;
+  p.rollDir = Math.atan2(dy, dx);
+  p.dashTime = DASH_TIME; p.dashCd = DASH_COOLDOWN; p.st -= 20;
+  p.invuln = Math.max(p.invuln, DASH_TIME + 10);
+  pushEffect(room,'dash',{x:p.x+8,y:p.y+8,ang:p.rollDir,color:'#6fdcff'});
 }
 
 function updatePlayers(room, dt){
@@ -630,6 +741,7 @@ function updatePlayers(room, dt){
     p.attackCd = Math.max(0, p.attackCd-dt);
     p.dashCd = Math.max(0, p.dashCd-dt);
     p.dashTime = Math.max(0, p.dashTime-dt);
+    p.attackAnim = Math.max(0, p.attackAnim-dt);
     p.invuln = Math.max(0, p.invuln-dt);
 
     p.shield = !!p.input.block && p.st > 0 && p.dashTime<=0;
@@ -644,14 +756,15 @@ function updatePlayers(room, dt){
     if (p.input.dashQueued){ p.input.dashQueued=false; doDash(room,p); }
     if (p.input.attackQueued){ p.input.attackQueued=false; playerAttack(room,p); }
 
-    let mx=(p.input.right?1:0)-(p.input.left?1:0);
-    let my=(p.input.down?1:0)-(p.input.up?1:0);
-    const l=Math.hypot(mx,my)||1; mx/=l; my/=l;
+    let mx = Number.isFinite(p.input.mx) ? p.input.mx : 0;
+    let my = Number.isFinite(p.input.my) ? p.input.my : 0;
+    let mag = Math.hypot(mx,my);
+    if (mag > 1) { mx/=mag; my/=mag; mag=1; }
     const speedMul = p.shield ? 0.55 : 1;
     if (p.dashTime>0) {
       moveEntity(room,p,p.dashVx*(dt/1000), p.dashVy*(dt/1000));
-    } else if (mx!==0||my!==0) {
-      moveEntity(room,p,mx*120*speedMul*(dt/1000), my*120*speedMul*(dt/1000));
+    } else if (mag > 0.03) {
+      moveEntity(room,p,mx*PLAYER_SPEED*speedMul*(dt/1000), my*PLAYER_SPEED*speedMul*(dt/1000));
     }
 
     // hazard
@@ -680,7 +793,13 @@ function nearestPlayer(room, e){
 function enemyShoot(room,e,ang,count=1,spread=0.1,speed=190,dmg=e.dmg){
   for(let i=0;i<count;i++){
     const a = ang + (i-(count-1)/2)*spread;
-    room.projectiles.push({owner:'enemy',x:e.x+e.w/2,y:e.y+e.h/2,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,dmg,life:1400,color:e.boss?'#ff5fd8':'#ff9a5f',source:e.name});
+    room.projectiles.push({
+      uid: uid(), kind: 'enemy', weaponId: null,
+      owner:'enemy', ownerId:e.uid,
+      x:e.x+e.w/2, y:e.y+e.h/2,
+      vx:Math.cos(a)*speed, vy:Math.sin(a)*speed,
+      dmg, life:1400, color:e.boss?'#ff5fd8':'#ff9a5f', source:e.name,
+    });
   }
 }
 
@@ -837,10 +956,13 @@ function snapshot(room){
     map: { w: MAP_W, h: MAP_H, tile: TILE },
     terminals: room.terminals.map(t=>({id:t.id,x:t.x,y:t.y,name:t.name,active:t.active})),
     players: Array.from(room.players.values()).map(p=>({
-      id:p.id,name:p.name,x:p.x,y:p.y,dir:p.dir,hp:p.hp,maxHp:p.maxHp,st:p.st,maxSt:p.maxSt,
+      id:p.id,name:p.name,x:p.x,y:p.y,vx:p.vx||0,vy:p.vy||0,dir:p.dir,hp:p.hp,maxHp:p.maxHp,st:p.st,maxSt:p.maxSt,
       lvl:p.lvl,xp:p.xp,xpNext:p.xpNext,credits:p.credits,stims:p.stims,shards:p.shards,
-      str:p.str,dex:p.dex,dead:p.dead,shield:p.shield,dash:p.dash>0,rollDir:p.rollDir||0,
-      weapon: getWeapon(p) ? {id:getWeapon(p).id,name:getWeapon(p).name,type:getWeapon(p).type,rarity:getWeapon(p).rarity,dmg:getWeapon(p).dmg,upgradeLv:getWeapon(p).upgradeLv||0} : null,
+      str:p.str,dex:p.dex,dead:p.dead,shield:p.shield,
+      dash:p.dashTime>0, dashTime:p.dashTime||0, dashDur:DASH_TIME, dashCd:p.dashCd||0, rollDir:p.rollDir||0,
+      atk:p.attackAnim||0, atkDur:p.attackDur||0, atkDir:p.attackDir||0, atkKind:p.attackKind||null, atkCd:p.attackCd||0,
+      invuln:p.invuln>0,
+      weapon: getWeapon(p) ? {id:getWeapon(p).id,name:getWeapon(p).name,type:getWeapon(p).type,rarity:getWeapon(p).rarity,dmg:getWeapon(p).dmg,range:getWeapon(p).range,stamina:getWeapon(p).stamina,cd:getWeapon(p).cd,upgradeLv:getWeapon(p).upgradeLv||0} : null,
       armor: p.armor ? {id:p.armor.id,name:p.armor.name,def:p.armor.def} : null,
       implant: p.implant ? {id:p.implant.id,name:p.implant.name} : null,
       inv: p.inv.map(i=>({uid:i.uid,kind:i.kind,id:i.id,name:i.name,rarity:i.rarity||'common',dmg:i.dmg,def:i.def,type:i.type,cd:i.cd,stamina:i.stamina,range:i.range,desc:i.desc,effect:i.effect,value:i.value,upgradeLv:i.upgradeLv||0})),
@@ -849,21 +971,38 @@ function snapshot(room){
       score:p.score,
     })),
     enemies: room.enemies.filter(e=>e.alive || e.boss).map(e=>({
-      uid:e.uid,id:e.id,name:e.name,type:e.type,x:e.x,y:e.y,w:e.w,h:e.h,hp:e.hp,maxHp:e.maxHp,alive:e.alive,boss:!!e.boss,phase:e.phase||1,telegraph:e.telegraph>0?e.telegraphType:null
+      uid:e.uid,id:e.id,name:e.name,type:e.type,x:e.x,y:e.y,vx:e.vx||0,vy:e.vy||0,w:e.w,h:e.h,hp:e.hp,maxHp:e.maxHp,alive:e.alive,boss:!!e.boss,phase:e.phase||1,hurt:e.hurt>0,alert:!!e.alert,dir:e.dir||0,telegraph:e.telegraph>0?e.telegraphType:null,telegraphAngle:e.telegraphAngle||0
     })),
     items: room.items.map(i=>({uid:i.uid,x:i.x,y:i.y,kind:i.kind,id:i.id,name:i.name,weaponId:i.weaponId,rarity:i.rarity||'common',amount:i.amount,count:i.count})),
     chests: room.chests.map(c=>({uid:c.uid,x:c.x,y:c.y,opened:c.opened})),
     ghosts: (room.ghosts||[]).map(g=>({name:g.name,x:g.x,y:g.y})),
-    projectiles: room.projectiles.map(p=>({x:p.x,y:p.y,color:p.color,owner:p.owner})),
+    projectiles: room.projectiles.map(p=>({uid:p.uid,x:p.x,y:p.y,vx:p.vx,vy:p.vy,color:p.color,owner:p.owner,kind:p.kind})),
     effects: room.effects.slice(-40),
     chat: room.chat.slice(-30),
+    story: room.story || null,
   };
 }
 
 function tickRoom(room, dt){
+  const dtSec = dt / 1000;
+  // Remember positions so snapshots can carry real velocity for client interpolation.
+  for (const p of room.players.values()) { p._px = p.x; p._py = p.y; }
+  for (const e of room.enemies) { e._px = e.x; e._py = e.y; }
+
   updatePlayers(room,dt);
   updateEnemies(room,dt);
   updateProjectiles(room,dt);
+
+  if (dtSec > 0) {
+    for (const p of room.players.values()) {
+      p.vx = (p.x - p._px) / dtSec;
+      p.vy = (p.y - p._py) / dtSec;
+    }
+    for (const e of room.enemies) {
+      e.vx = (e.x - e._px) / dtSec;
+      e.vy = (e.y - e._py) / dtSec;
+    }
+  }
   room.tick++;
 }
 
@@ -877,7 +1016,7 @@ setInterval(() => {
     }
     tickRoom(room, dt);
   }
-}, 1000 / TICK_HZ);
+}, 1000 / TICK_HZ).unref();
 
 setInterval(() => {
   for (const room of rooms.values()) {
@@ -889,7 +1028,7 @@ setInterval(() => {
     }
     room.effects = []; // sent once
   }
-}, 1000 / SNAPSHOT_HZ);
+}, 1000 / SNAPSHOT_HZ).unref();
 
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://localhost');
@@ -958,4 +1097,20 @@ async function boot(){
   });
 }
 
-boot();
+if (require.main === module) {
+  boot();
+}
+
+module.exports = {
+  app, server, wss, rooms,
+  makeMap,
+  createRoom,
+  createPlayer,
+  tickRoom,
+  snapshot,
+  damageEnemy,
+  handlePlayerAction,
+  BOSS_STORY,
+  TERMINAL_LORE,
+  constants: { TILE, MAP_W, MAP_H, WORLD_W, WORLD_H, PLAYER_SPEED, DASH_TIME, DASH_SPEED },
+};
