@@ -17,8 +17,8 @@
     boss: '#ff4fd8',
   };
 
-  const RANGED_IDS = new Set(['pistol', 'smg', 'rifle', 'railgun']);
-  const MELEE_IDS = new Set(['pipe', 'blade', 'katana', 'hammer', 'wardenAxe', 'overseerBlade', 'phantomDaggers']);
+  const RANGED_IDS = new Set(['pistol', 'smg', 'rifle', 'railgun', 'arcCannon']);
+  const MELEE_IDS = new Set(['pipe', 'blade', 'katana', 'hammer', 'wardenAxe', 'overseerBlade', 'phantomDaggers', 'sentinelBlade', 'voidEdge']);
 
   function rarityColor(r) {
     return RARITY[r] || RARITY.common;
@@ -93,6 +93,9 @@
     smg: { metal: '#9baac4', dark: '#2e3a50', edge: '#ffc857', accent: '#ffc857' },
     rifle: { metal: '#b5c5dd', dark: '#27324a', edge: '#9fe8ff', accent: '#48f2ff' },
     railgun: { metal: '#c8eeff', dark: '#0f2438', edge: '#7ff6ff', accent: '#4fc3ff' },
+    sentinelBlade: { metal: '#bcd8ff', dark: '#1c3350', edge: '#6fd0ff', accent: '#48f2ff' },
+    arcCannon: { metal: '#d8c48a', dark: '#3a2c14', edge: '#ffc857', accent: '#ff9a5f' },
+    voidEdge: { metal: '#d7b6ff', dark: '#2a1440', edge: '#ff4fd8', accent: '#b388ff' },
   };
 
   // Per-weapon swing profile. Windup rotates the weapon back; cut is the
@@ -808,6 +811,9 @@
       case 'boss': drawWarden(ctx, e, { cx, feet, time, bob }); break;
       case 'boss2': drawOverseer(ctx, e, { cx, feet, time, bob }); break;
       case 'boss3': drawPhantom(ctx, e, { cx, feet, time, bob }); break;
+      case 'boss4': drawSentinel(ctx, e, { cx, feet, time, bob }); break;
+      case 'boss5': drawArchitect(ctx, e, { cx, feet, time, bob }); break;
+      case 'boss6': drawOracle(ctx, e, { cx, feet, time, bob }); break;
       default: drawPunk(ctx, e, { cx, feet, time, bob, moving });
     }
 
@@ -1171,11 +1177,221 @@
     ctx.restore();
   }
 
+  function drawSentinel(ctx, e, o) {
+    const { cx, feet, time, bob } = o;
+    const t = time * 0.002 + hashUid(e.uid) * 6;
+    const phase = e.phase || 1;
+    const aura = phase >= 3 ? '#ff4f8a' : '#6fd0ff';
+    shadow(ctx, cx, feet, 16, 0.45);
+    ctx.save();
+    ctx.translate(cx, feet + bob);
+
+    // Heavy legs and boots
+    ctx.strokeStyle = '#1c2a3e'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-5, -12); ctx.lineTo(-7, -1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(5, -12); ctx.lineTo(7, -1); ctx.stroke();
+    fillRR(ctx, -11, -3.5, 8, 4, 1.4, '#101827');
+    fillRR(ctx, 3, -3.5, 8, 4, 1.4, '#101827');
+
+    // Armored torso
+    fillRR(ctx, -10, -28, 20, 18, 4, '#2a3c58');
+    ctx.fillStyle = '#3d5579'; ctx.fillRect(-8.5, -26, 17, 3);
+    ctx.fillStyle = '#1a2739'; ctx.fillRect(-10, -16, 20, 3);
+    ctx.fillStyle = aura;
+    ctx.fillRect(-1.6, -24, 3.2, 6);
+    ctx.fillStyle = '#5b7aa6'; ctx.fillRect(-7, -21, 14, 1.2);
+
+    // Tower shield on the left arm
+    ctx.save();
+    ctx.translate(-13, -18);
+    ctx.rotate(-0.12 + Math.sin(t) * 0.03);
+    ctx.fillStyle = '#1d3550';
+    ctx.beginPath();
+    ctx.moveTo(0, -12); ctx.lineTo(7, -7); ctx.lineTo(7, 6);
+    ctx.lineTo(0, 12); ctx.lineTo(-7, 6); ctx.lineTo(-7, -7);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = aura; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(111,208,255,0.22)';
+    ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.fill();
+    glow(ctx, aura, 8);
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(0, 0, 2, 0, TAU); ctx.fill();
+    noGlow(ctx);
+    ctx.restore();
+
+    // Helmet with a horizontal visor slit
+    fillRR(ctx, -7, -37, 14, 11, 3, '#243349');
+    ctx.fillStyle = '#16202f'; ctx.fillRect(-6, -35, 12, 2);
+    glow(ctx, aura, 7);
+    ctx.fillStyle = aura; ctx.fillRect(-5.5, -32.5, 11, 2.2);
+    noGlow(ctx);
+    ctx.fillStyle = '#0e1622'; ctx.fillRect(-2, -30.2, 4, 1.4);
+    ctx.fillStyle = '#405a7c';
+    ctx.beginPath(); ctx.moveTo(-7, -31); ctx.lineTo(-10, -36); ctx.lineTo(-6, -34); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(7, -31); ctx.lineTo(10, -36); ctx.lineTo(6, -34); ctx.closePath(); ctx.fill();
+
+    // Blade arm
+    const ang = e.dir || 0;
+    ctx.save();
+    ctx.translate(Math.cos(ang) * 8 + 10, -20 + Math.sin(ang) * 3);
+    ctx.rotate(ang);
+    if (Math.cos(ang) < 0) ctx.scale(1, -1);
+    drawWeaponShape(ctx, { id: 'sentinelBlade', type: 'melee', rarity: 'boss' }, { scale: 1.0, time });
+    ctx.restore();
+
+    if (phase >= 2) {
+      ctx.globalAlpha = 0.5;
+      for (let i = 0; i < 4; i++) {
+        const a = t * 1.4 + i * 1.6;
+        ctx.fillStyle = i % 2 ? aura : '#bcd8ff';
+        ctx.fillRect(Math.cos(a) * 16, -18 + Math.sin(a) * 10, 1.6, 1.6);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawArchitect(ctx, e, o) {
+    const { cx, feet, time, bob } = o;
+    const t = time * 0.0022 + hashUid(e.uid) * 7;
+    const phase = e.phase || 1;
+    const aura = phase >= 3 ? '#ff4fd8' : '#ffc857';
+    shadow(ctx, cx, feet, 13, 0.34);
+    ctx.save();
+    ctx.translate(cx, feet + bob);
+
+    // Long coat / robe
+    ctx.fillStyle = '#2a2333';
+    ctx.beginPath();
+    ctx.moveTo(-7, -24); ctx.lineTo(7, -24);
+    ctx.lineTo(11 + Math.sin(t) * 2, -1); ctx.lineTo(3, -5);
+    ctx.lineTo(0, -1); ctx.lineTo(-4, -5);
+    ctx.lineTo(-11 + Math.sin(t + 1) * 2, -1);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3b3048'; ctx.fillRect(-7, -22, 14, 2);
+
+    // Slim torso
+    fillRR(ctx, -7, -31, 14, 12, 3, '#4a3b5c');
+    ctx.fillStyle = aura; ctx.fillRect(-1, -28, 2, 5);
+    ctx.fillStyle = '#6b5885'; ctx.fillRect(-6, -26, 12, 1);
+
+    // Floating blueprint panels
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.translate(side * (16 + Math.sin(t * 1.5 + side) * 2), -26 + Math.cos(t + side) * 3);
+      ctx.rotate(side * 0.18 + Math.sin(t) * 0.08);
+      ctx.fillStyle = 'rgba(24,60,78,0.85)';
+      ctx.fillRect(-7, -5, 14, 10);
+      ctx.strokeStyle = '#7ff6ff'; ctx.lineWidth = 1;
+      ctx.strokeRect(-7, -5, 14, 10);
+      ctx.fillStyle = 'rgba(127,246,255,0.5)';
+      ctx.fillRect(-5, -3, 6, 1);
+      ctx.fillRect(-5, -0.5, 9, 1);
+      ctx.fillRect(-5, 2, 4, 1);
+      ctx.restore();
+    }
+
+    // Head with a single bright lens
+    fillRR(ctx, -5, -40, 10, 9, 2.5, '#2b2338');
+    ctx.fillStyle = '#51406b';
+    ctx.beginPath(); ctx.moveTo(-5, -40); ctx.lineTo(-8, -45); ctx.lineTo(-2, -42); ctx.closePath(); ctx.fill();
+    glow(ctx, aura, 8);
+    ctx.fillStyle = aura; ctx.fillRect(-3.4, -36.5, 6.8, 1.8);
+    noGlow(ctx);
+    ctx.fillStyle = '#191423'; ctx.fillRect(-3, -31.5, 6, 1.4);
+
+    // Arc cannon staff
+    const ang = e.dir || 0;
+    ctx.save();
+    ctx.translate(Math.cos(ang) * 7, -20 + Math.sin(ang) * 4);
+    ctx.rotate(ang);
+    if (Math.cos(ang) < 0) ctx.scale(1, -1);
+    ctx.strokeStyle = '#5c4a36'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-4, 8); ctx.lineTo(2, -10); ctx.stroke();
+    ctx.fillStyle = '#6d5a8c';
+    fillRR(ctx, 1, -12, 12, 5, 2, '#6d5a8c');
+    glow(ctx, aura, 9);
+    ctx.fillStyle = aura; ctx.fillRect(12, -10.8, 3.5, 2.6);
+    noGlow(ctx);
+    ctx.restore();
+
+    if (phase >= 2) {
+      ctx.globalAlpha = 0.5;
+      for (let i = 0; i < 5; i++) {
+        const a = t * 0.9 + i * 1.3;
+        ctx.fillStyle = i % 2 ? aura : '#7ff6ff';
+        ctx.fillRect(Math.cos(a) * 18, -22 + Math.sin(a * 1.3) * 12, 1.4, 1.4);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawOracle(ctx, e, o) {
+    const { cx, feet, time } = o;
+    const t = time * 0.0026 + hashUid(e.uid) * 5;
+    const phase = e.phase || 1;
+    const aura = phase >= 3 ? '#ff4fd8' : '#b388ff';
+    const hover = Math.sin(t * 1.7) * 5;
+    shadow(ctx, cx, feet + 2, 13, 0.3);
+    ctx.save();
+    ctx.translate(cx, feet - 20 + hover);
+
+    // Outer rotating rings
+    for (let r = 0; r < 3; r++) {
+      ctx.save();
+      ctx.rotate(t * (r % 2 ? -1 : 1) * (0.5 + r * 0.2));
+      ctx.globalAlpha = 0.32 - r * 0.06;
+      ctx.strokeStyle = r === 1 ? '#ff9cf0' : aura;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17 + r * 4, 6 + r * 2.5, r * 0.5, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Core eye
+    glow(ctx, aura, 16);
+    ctx.fillStyle = '#241638';
+    ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fill();
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(0, 0, 6.4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, TAU); ctx.fill();
+    noGlow(ctx);
+    ctx.fillStyle = '#1a1028';
+    ctx.beginPath(); ctx.arc(Math.cos(t * 2) * 2.2, Math.sin(t * 2) * 2.2, 1.5, 0, TAU); ctx.fill();
+
+    // Holographic tendrils
+    ctx.strokeStyle = colorWithAlpha(aura, 0.55);
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + Math.sin(t + i) * 0.25;
+      const len = 14 + Math.sin(t * 1.4 + i * 2) * 5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 5);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len * 0.55);
+      ctx.stroke();
+    }
+
+    if (phase >= 2) {
+      ctx.globalAlpha = 0.65;
+      for (let i = 0; i < 7; i++) {
+        const a = t * 1.6 + i * 0.9;
+        ctx.fillStyle = i % 2 ? '#ff4fd8' : '#b388ff';
+        ctx.fillRect(Math.cos(a) * (22 + Math.sin(t + i) * 3), Math.sin(a * 1.2) * 12, 1.6, 1.6);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawBossAura(ctx, e, o) {
     const { cx, feet, time } = o;
     const phase = e.phase || 1;
     const col = e.type === 'boss' ? (phase >= 3 ? '#ff4f8a' : '#ff8a6a')
       : e.type === 'boss2' ? (phase >= 3 ? '#ff4fd8' : '#a56bff')
+      : e.type === 'boss4' ? (phase >= 3 ? '#ff4f8a' : '#6fd0ff')
+      : e.type === 'boss5' ? (phase >= 3 ? '#ff4fd8' : '#ffc857')
+      : e.type === 'boss6' ? (phase >= 3 ? '#ff4fd8' : '#b388ff')
       : '#8ad0ff';
     const pulse = 0.5 + Math.sin(time * 0.004 + hashUid(e.uid) * 4) * 0.18 + (phase - 1) * 0.08;
     ctx.save();

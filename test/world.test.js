@@ -75,25 +75,144 @@ test('seeded loot, chests, enemies and terminals start on reachable floor', () =
   for (const terminal of room.terminals) assertSpot(`terminal ${terminal.id}`, terminal.x * game.constants.TILE, terminal.y * game.constants.TILE, 32, 32);
 });
 
-test('killing the three bosses completes the co-op story', () => {
+test('clearing all three sectors collects six cores and ends the story', () => {
   const room = game.createRoom('story-unit');
   const player = game.createPlayer('Hero', { x: 168, y: 264 });
   player.weaponUid = player.inv[0].uid;
   room.players.set(player.id, player);
 
-  for (const bossId of ['warden', 'overseer', 'phantom']) {
+  const kill = (bossId) => {
     const boss = room.enemies.find((e) => e.id === bossId);
-    assert.ok(boss && boss.boss, `${bossId} is seeded`);
+    assert.ok(boss && boss.boss, `${bossId} is seeded in ${room.sector}`);
     boss.hp = 1;
     game.damageEnemy(room, player, boss, 50);
     assert.equal(boss.alive, false, `${bossId} dies`);
-  }
+  };
 
+  // Sector 1: three district bosses. The sector gate opens but the run is not over.
+  for (const bossId of ['warden', 'overseer', 'phantom']) kill(bossId);
   assert.equal(room.story.cores, 3);
-  assert.equal(room.story.defeated.length, 3);
-  assert.equal(room.story.ending, true);
+  assert.equal(room.story.ending, false);
+  assert.ok(room.gate && room.gate.active, 'sector 1 elevator opens');
+  assert.equal(room.gate.x, game.SECTORS[0].exit[0] * game.constants.TILE);
+  assert.equal(room.gate.y, game.SECTORS[0].exit[1] * game.constants.TILE);
   assert.ok(player.score.bossKills >= 1);
+
+  // Sector 2: the spire.
+  assert.equal(game.advanceLevel(room), true);
+  assert.equal(room.level, 2);
+  assert.equal(room.sector, 'CORP SPIRE');
+  for (const bossId of ['sentinel', 'architect']) kill(bossId);
+  assert.equal(room.story.cores, 5);
+  assert.equal(room.story.ending, false);
+  assert.ok(room.gate && room.gate.active, 'sector 2 elevator opens');
+
+  // Sector 3: the vault and the final boss.
+  assert.equal(game.advanceLevel(room), true);
+  assert.equal(room.level, 3);
+  assert.equal(room.sector, 'NET VAULT');
+  kill('oracle');
+
+  assert.equal(room.story.cores, 6);
+  assert.equal(room.story.total, 6);
+  assert.equal(room.story.ending, true);
+  assert.equal(game.advanceLevel(room), false, 'the final sector has no exit');
   assert.ok(room.items.some((i) => i.kind === 'weapon' && i.rarity === 'boss'), 'boss weapons drop');
+});
+
+test('every sector seeds reachable bosses, terminals and loot', () => {
+  for (let level = 1; level <= game.SECTORS.length; level++) {
+    const sector = game.sectorFor(level);
+    const { map } = game.makeMap(level);
+    const start = sector.spawn;
+    const queue = [start];
+    const reachable = new Set([start.join(',')]);
+    while (queue.length) {
+      const [x, y] = queue.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        const key = `${nx},${ny}`;
+        if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) continue;
+        if (reachable.has(key) || map[ny][nx] === 1) continue;
+        reachable.add(key);
+        queue.push([nx, ny]);
+      }
+    }
+    assert.ok(reachable.size > 200, `sector ${level} has a sizeable walkable area`);
+
+    const room = game.createRoom(`sector-${level}`, level);
+    const checkTile = (label, tx, ty) => {
+      assert.notEqual(map[ty][tx], 1, `${label} in sector ${level} is not a wall`);
+      assert.ok(reachable.has(`${tx},${ty}`), `${label} in sector ${level} is reachable`);
+    };
+    for (const t of room.terminals) checkTile(`terminal ${t.id}`, t.x, t.y);
+    for (const e of room.enemies) {
+      checkTile(`enemy ${e.id}`, Math.floor((e.x + e.w / 2) / game.constants.TILE), Math.floor((e.y + e.h / 2) / game.constants.TILE));
+    }
+    for (const it of room.items) {
+      checkTile(`item ${it.kind}`, Math.floor((it.x + 7) / game.constants.TILE), Math.floor((it.y + 7) / game.constants.TILE));
+    }
+    if (sector.exit) checkTile('elevator', sector.exit[0], sector.exit[1]);
+
+    const bossIds = room.enemies.filter((e) => e.boss).map((e) => e.id);
+    assert.deepEqual(bossIds, sector.bosses, `sector ${level} seeds its boss roster`);
+  }
+});
+
+test('boss relocation always lands on free floor, never inside a wall', () => {
+  const room = game.createRoom('teleport-unit', 1);
+  const free = (x, y, w, h) => {
+    const { map } = room;
+    const points = [
+      [x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1],
+      [x + w / 2, y], [x + w / 2, y + h - 1], [x, y + h / 2], [x + w - 1, y + h / 2],
+    ];
+    return points.every(([px, py]) => {
+      const tx = Math.floor(px / game.constants.TILE);
+      const ty = Math.floor(py / game.constants.TILE);
+      return map[ty] && map[ty][tx] !== 1;
+    });
+  };
+  // Ask for a known wall block (2,2 .. 11,8 on the district map).
+  const spot = game.findFreeSpot(room, 3 * game.constants.TILE, 3 * game.constants.TILE, 24, 24);
+  assert.ok(spot, 'finder returns a fallback spot');
+  assert.ok(free(spot.x, spot.y, 24, 24), 'fallback footprint is free');
+
+  // A boss-sized body scoring the whole map must always find floor.
+  for (let i = 0; i < 40; i++) {
+    const s = game.findFreeSpot(room, Math.random() * game.constants.WORLD_W, Math.random() * game.constants.WORLD_H, 24, 24);
+    assert.ok(s && free(s.x, s.y, 24, 24), 'random relocation lands on free floor');
+  }
+});
+
+test('stepping on the open elevator advances the room and broadcasts the new map', () => {
+  const room = game.createRoom('elevator-unit');
+  const player = game.createPlayer('Rider', { x: 168, y: 264 });
+  room.players.set(player.id, player);
+  const exit = game.SECTORS[0].exit;
+  room.gate = { active: true, x: exit[0] * game.constants.TILE, y: exit[1] * game.constants.TILE };
+  player.x = room.gate.x + 12;
+  player.y = room.gate.y + 14;
+
+  const messages = [];
+  room.sockets.set('fake', {
+    readyState: 1,
+    send(raw) { messages.push(JSON.parse(raw)); },
+  });
+
+  game.handlePlayerAction(room, player, { type: 'input', input: { interact: true } });
+  game.tickRoom(room, 20);
+
+  assert.equal(room.level, 2);
+  assert.equal(room.sector, 'CORP SPIRE');
+  assert.equal(player.x, game.SECTORS[1].spawn[0] * game.constants.TILE + 8);
+  assert.ok(player.invuln > 0, 'transition grants brief invulnerability');
+  const levelMsg = messages.find((m) => m.type === 'level');
+  assert.ok(levelMsg, 'level message is broadcast');
+  assert.equal(levelMsg.level, 2);
+  assert.equal(levelMsg.map.tiles.length, MAP_H);
+  assert.equal(levelMsg.map.tiles[0].length, MAP_W);
+  assert.ok(levelMsg.story, 'story travels with the new sector');
 });
 
 test('a dead player can respawn at a terminal', () => {
@@ -125,7 +244,7 @@ test('room snapshot carries story, animation and interpolation fields', () => {
   assert.equal(snap.map.h, MAP_H);
   assert.ok(snap.story, 'story state is present');
   assert.equal(snap.story.cores, 0);
-  assert.equal(snap.story.total, 3);
+  assert.equal(snap.story.total, 6);
   assert.equal(snap.story.ending, false);
   assert.ok(snap.enemies.some((e) => e.id === 'phantom'), 'phantom boss is seeded');
   for (const e of snap.enemies) {

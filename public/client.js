@@ -17,52 +17,92 @@
   const INPUT_MS = 50;
   const INTERP_DELAY = 110;
   const STORY_KEY = 'cs_story_seen_';
+  // 2:1 isometric projection. World coordinates stay top-down pixels; only
+  // the renderer and the movement/aim mapping know about the isometric view.
+  const ISO_X = 0.625;
+  const ISO_Y = 0.3125;
+  const WALL_H = 18;
 
   const STORY = {
     intro: {
       title: 'NEON DISTRICT // ПРОБУЖДЕНИЕ',
       text:
         'Ты просыпаешься в районе, который корпорация стёрла с карт.\n\n' +
-        'Три Стража удерживают ядра питания — без них из NEON DISTRICT не выйти. ' +
-        'Терминалы ещё помнят голоса жителей. Найди их, вырви ядра и верни району свет.\n\n' +
+        'Шесть Стражей удерживают ядра питания в трёх секторах: NEON DISTRICT, ' +
+        'CORP SPIRE и NET VAULT. Без всех шести ядер сеть не падёт.\n\n' +
         'WASD / стик — движение. ЛКМ / ATK — атака. Shift / ROLL — кувырок с неуязвимостью. ' +
-        'ПКМ / BLOCK — щит. E — действие.',
+        'ПКМ / BLOCK — щит. E — действие. Ищи терминалы, лифты и ядра.',
     },
-    chapters: ['ПРОБУЖДЕНИЕ', 'ПЕРВОЕ ЯДРО', 'ОХОТА НА КОРПОР', 'ПОСЛЕДНИЙ СИГНАЛ'],
+    chapters: [
+      'ПРОБУЖДЕНИЕ',
+      'ПЕРВОЕ ЯДРО',
+      'ОХОТА НА КОРПОР',
+      'КРЫША РАЙОНА',
+      'КОРП-ШПИЛЬ',
+      'СЕТЕВОЕ ХРАНИЛИЩЕ',
+      'ПОСЛЕДНИЙ СИГНАЛ',
+    ],
     objectives: [
-      'Найди и уничтожь трёх Стражей района. Первый — Страж Арены на южной арене.',
+      'NEON DISTRICT: уничтожь трёх Стражей района. Первый — Страж Арены на южной арене.',
       'Ядро Арены получено. Оверзир MK-III ждёт на северной крыше.',
       'Два ядра собраны. Фантом-Сетка прячется в юго-восточном хранилище.',
-      'Все ядра собраны. Район свободен — исследуй его или помоги союзникам.',
+      'Сектор зачищен. Лифт открыт — спустись в КОРП-ШПИЛЬ к Сентинелу-9.',
+      'Сентинел-9 пал. Архитектор собирает армию в южном зале чертежей.',
+      'Шпиль зачищен. Лифт ведёт в СЕТЕВОЕ ХРАНИЛИЩЕ. Оракул ждёт в центральном хранилище.',
+      'Все шесть ядер собраны. Сеть падает — район свободен.',
     ],
     bosses: {
       warden: {
         title: 'СТРАЖ АРЕНЫ',
         quote: '«Песок помнит каждого, кто не вернулся с арены».',
         lore: 'Последний чемпион южной арены. Его топор питается страхом зрителей.',
-        hint: 'Южная арена',
+        hint: 'NEON DISTRICT // южная арена',
       },
       overseer: {
         title: 'ОВЕРЗИР MK-III',
         quote: '«Район — это актив. Жители — это расходники».',
         lore: 'Корпоративный надзиратель на северной крыше. Стреляет залпами сгустков.',
-        hint: 'Северная крыша',
+        hint: 'NEON DISTRICT // северная крыша',
       },
       phantom: {
         title: 'ФАНТОМ-СЕТКА',
         quote: '«Я не умирала. Я просто стала резервной копией».',
         lore: 'Сетевой призрак в юго-восточном хранилище. Исчезает и бьёт двумя клинками.',
-        hint: 'Юго-восточное хранилище',
+        hint: 'NEON DISTRICT // юго-восточное хранилище',
+      },
+      sentinel: {
+        title: 'СЕНТИНЕЛ-9',
+        quote: '«Протокол: ни один бегун не покидает Корп-Шпиль».',
+        lore: 'Первый Страж шпиля. Разгоняется через зал щитов, ломая укрытия.',
+        hint: 'CORP SPIRE // зал щитов',
+      },
+      architect: {
+        title: 'АРХИТЕКТОР',
+        quote: '«Я построил этот город. Я же его и перестрою».',
+        lore: 'Вызывает дронов из стен и простреливает зал чертежей веером разрядов.',
+        hint: 'CORP SPIRE // зал чертежей',
+      },
+      oracle: {
+        title: 'ОРАКУЛ СЕТИ',
+        quote: '«Твоё будущее уже сохранено. Осталось только загрузить его».',
+        lore: 'Финальный Страж в центральном хранилище. Телепортируется, вызывает копии и бьёт по площади.',
+        hint: 'NET VAULT // центральное хранилище',
       },
     },
     ending: {
       title: 'РАЙОН СВОБОДЕН',
       text:
-        'Три ядра в твоих руках. Корпоративная сеть падает, неон снова принадлежит улицам.\n\n' +
-        'Ты слышишь, как просыпаются терминалы. Где-то в глубине района открывается дверь, ' +
-        'которой не было в схемах. Но это уже другая история.\n\n' +
+        'Шесть ядер в твоих руках. Корпоративная сеть падает, неон снова принадлежит улицам.\n\n' +
+        'Терминалы просыпаются один за другим: NEON DISTRICT, CORP SPIRE, NET VAULT. ' +
+        'Последний сигнал Оракула гаснет, и впервые за двенадцать лет дождь над районом чистый.\n\n' +
         'Спасибо, что дошёл до конца. Кооп остаётся открыт — помоги друзьям собрать свои ядра.',
     },
+  };
+
+  const SECTOR_TITLES = {
+    1: 'NEON DISTRICT',
+    2: 'CORP SPIRE',
+    3: 'NET VAULT',
   };
 
   const state = {
@@ -72,6 +112,9 @@
     room: (qs.get('room') || localStorage.getItem('cs_room') || 'lobby').toLowerCase(),
     name: localStorage.getItem('cs_name') || ('Runner-' + Math.floor(Math.random() * 900 + 100)),
     map: { w: 60, h: 42, tile: 32, tiles: null },
+    level: 1,
+    sector: 'NEON DISTRICT',
+    gate: null,
     me: null,
     players: [],
     enemies: [],
@@ -129,6 +172,32 @@
     let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
     if (d < -Math.PI) d += Math.PI * 2;
     return a + d * t;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Isometric projection helpers
+  // ---------------------------------------------------------------------------
+  function isoPoint(wx, wy) {
+    return { x: (wx - wy) * ISO_X, y: (wx + wy) * ISO_Y };
+  }
+
+  function worldToScreen(wx, wy) {
+    const p = isoPoint(wx, wy);
+    return { x: p.x - state.cam.x, y: p.y - state.cam.y };
+  }
+
+  function screenToWorld(sx, sy) {
+    const u = (sx + state.cam.x) / ISO_X;
+    const v = (sy + state.cam.y) / ISO_Y;
+    return { x: (u + v) / 2, y: (v - u) / 2 };
+  }
+
+  // World direction angle -> screen direction angle. Used for sprites, weapon
+  // aim, slashes and dash trails so they line up with the projected ground.
+  function isoAngle(a) {
+    const c = Math.cos(a || 0);
+    const s = Math.sin(a || 0);
+    return Math.atan2((c + s) * ISO_Y, (c - s) * ISO_X);
   }
 
   function hashString(s) {
@@ -264,6 +333,9 @@
       state.playerId = msg.playerId;
       state.room = msg.room;
       state.map = msg.map;
+      state.level = msg.level || 1;
+      state.sector = msg.sector || SECTOR_TITLES[state.level] || 'NEON DISTRICT';
+      if (msg.story) state.story = msg.story;
       byId('room-code').textContent = msg.room;
       byId('room-label').textContent = 'Комната: ' + msg.room;
       state.name = msg.name || state.name;
@@ -274,6 +346,26 @@
       maybeShowIntro();
     } else if (msg.type === 'state') {
       applyState(msg);
+    } else if (msg.type === 'level') {
+      // The server swapped the whole tile grid for the next sector. Drop stale
+      // interpolation snapshots and reset the camera so the first frame after
+      // the transition is stable.
+      state.map = msg.map;
+      state.level = msg.level || state.level;
+      state.sector = msg.sector || SECTOR_TITLES[state.level] || state.sector;
+      if (msg.title) state.sectorTitle = msg.title;
+      if (msg.story) state.story = msg.story;
+      state.gate = null;
+      state.snapshots = [];
+      state.bossSeen.clear();
+      state.cam.ready = false;
+      state.pred = null;
+      addLog(`Сектор ${state.level}: ${state.sector}.`, 'good');
+      showOverlay(
+        `СЕКТОР ${state.level}`,
+        `${state.sector}\n\n${msg.title || ''}\n\nНовые Стражи, новые улицы. Найди терминалы и ядра.`,
+        'ВПЕРЁД'
+      );
     } else if (msg.type === 'chat') {
       state.chat = msg.chat || [];
       renderChat();
@@ -295,6 +387,9 @@
     state.chat = msg.chat || [];
     state.ghosts = msg.ghosts || [];
     if (msg.story) state.story = msg.story;
+    if (msg.level) state.level = msg.level;
+    if (msg.sector) state.sector = msg.sector;
+    if ('gate' in msg) state.gate = msg.gate;
 
     state.snapshots.push({
       rt,
@@ -356,15 +451,29 @@
     return new Set(state.story?.defeated || []);
   }
 
+  function storyTotal() {
+    const bossCount = Object.keys(STORY.bosses).length;
+    return Math.max(bossCount, Number(state.story?.total) || bossCount);
+  }
+
   function storyCores() {
-    return clamp(Number(state.story?.cores) || 0, 0, 3);
+    return clamp(Number(state.story?.cores) || 0, 0, storyTotal());
   }
 
   function renderStory() {
     const cores = storyCores();
-    const chapter = Math.min(STORY.chapters.length - 1, cores);
-    const chapterText = `Глава ${['I', 'II', 'III', 'IV'][chapter]} // ${STORY.chapters[chapter]}`;
-    const objective = state.story?.ending ? STORY.objectives[3] : STORY.objectives[chapter];
+    const total = storyTotal();
+    // Chapters advance by sector; objectives advance one per collected core.
+    const chapter = state.story?.ending ? 6
+      : state.level >= 3 ? 5
+      : state.level === 2 ? 4
+      : Math.min(3, cores);
+    const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+    const sectorName = state.sector || SECTOR_TITLES[state.level] || SECTOR_TITLES[1];
+    const chapterText = `Сектор ${state.level || 1}: ${sectorName} // Глава ${numerals[chapter]} — ${STORY.chapters[chapter]}`;
+    const objective = state.story?.ending
+      ? STORY.objectives[STORY.objectives.length - 1]
+      : STORY.objectives[Math.min(cores, STORY.objectives.length - 1)];
     byId('story-chapter').textContent = chapterText;
     byId('story-objective').textContent = objective;
 
@@ -375,12 +484,12 @@
       const filled = defeated.has(id) || i < cores;
       const current = !filled && i === cores && !state.story?.ending;
       return `<span class="core-dot ${filled ? 'filled' : ''} ${current ? 'current' : ''}" title="${esc(STORY.bosses[id].title)}"></span>`;
-    }).join('') + `<span class="core-label">${cores}/3 ядра</span>`;
+    }).join('') + `<span class="core-label">${cores}/${total} ядер</span>`;
 
     // Compact in-canvas tracker used when the sidebar is hidden on phones.
     byId('game-story-chapter').textContent = chapterText;
     byId('game-story-objective').textContent = objective;
-    byId('game-story-cores').textContent = `${cores}/3 ядра`;
+    byId('game-story-cores').textContent = `${cores}/${total} ядер`;
 
     renderChronicle();
   }
@@ -389,7 +498,7 @@
     if (!state.storyOpen) return;
     const defeated = defeatedSet();
     const entries = [];
-    entries.push(`<div class="story-entry"><b>NEON DISTRICT</b><div>Район отключён от корпоративной сети. Три Стража удерживают ядра питания. Терминалы сохранили последние сообщения жителей.</div></div>`);
+    entries.push(`<div class="story-entry"><b>ТРИ СЕКТОРА // ШЕСТЬ ЯДЕР</b><div>NEON DISTRICT, CORP SPIRE и NET VAULT отключены от корпоративной сети. Шесть Стражей удерживают ядра питания. Терминалы сохранили последние сообщения жителей.</div></div>`);
     for (const [id, b] of Object.entries(STORY.bosses)) {
       const done = defeated.has(id);
       entries.push(`<div class="story-entry boss-entry ${done ? 'done' : ''}">
@@ -401,7 +510,7 @@
       </div>`);
     }
     if (state.story?.ending) {
-      entries.push(`<div class="story-entry done"><b>ФИНАЛ // РАЙОН СВОБОДЕН</b><div>Все три ядра собраны. Корпоративная сеть падает, терминалы просыпаются, а где-то открывается дверь, которой нет на схемах.</div></div>`);
+      entries.push(`<div class="story-entry done"><b>ФИНАЛ // РАЙОН СВОБОДЕН</b><div>Все шесть ядер собраны. Корпоративная сеть падает, терминалы просыпаются, а дождь над районом впервые становится чистым.</div></div>`);
     }
     byId('story-body').innerHTML = entries.join('');
   }
@@ -438,6 +547,8 @@
 
   let bossBannerTimer = 0;
   function showBossBanner(boss) {
+    const kicker = byId('boss-banner-kicker');
+    if (kicker) kicker.textContent = `ТРЕВОГА // СЕКТОР ${state.level || 1}`;
     byId('boss-banner-title').textContent = boss.title;
     byId('boss-banner-quote').textContent = boss.quote;
     const el = byId('boss-banner');
@@ -468,7 +579,7 @@
     if (!state.story?.ending || state.storyEndingShown) return;
     state.storyEndingShown = true;
     showOverlay(STORY.ending.title, STORY.ending.text, 'Остаться в районе');
-    addLog('Все три ядра собраны. Район свободен.', 'good');
+    addLog('Все шесть ядер собраны. Район свободен.', 'good');
   }
 
   // ---------------------------------------------------------------------------
@@ -624,7 +735,12 @@
     }
     const l = Math.hypot(mx, my);
     if (l > 1) { mx /= l; my /= l; }
-    return { mx, my };
+    // Screen-space intent (W = up on screen) -> world axes. In the isometric
+    // view world +X goes down-right and world +Y goes down-left, so a screen
+    // right/up vector is a 45° world direction.
+    const wx = (mx + my) * Math.SQRT1_2;
+    const wy = (my - mx) * Math.SQRT1_2;
+    return { mx: wx, my: wy };
   }
 
   function findAutoTarget() {
@@ -659,7 +775,7 @@
       }
       return { x: state.touch.lastAimX || 0, y: state.touch.lastAimY || 0 };
     }
-    return { x: state.cam.x + state.mouse.x, y: state.cam.y + state.mouse.y };
+    return screenToWorld(state.mouse.x, state.mouse.y);
   }
 
   function currentInput(extra = {}) {
@@ -844,8 +960,13 @@
       state.touch.mx = dx / max;
       state.touch.my = dy / max;
       state.touch.stickActive = true;
-      state.touch.lastAimX = (state.pred || state.me || { x: 0, y: 0 }).x + 8 + state.touch.mx * 120;
-      state.touch.lastAimY = (state.pred || state.me || { x: 0, y: 0 }).y + 8 + state.touch.my * 120;
+      // Aim in world space: the stick is screen-aligned, so rotate its
+      // direction into the isometric world axes just like readMoveInput().
+      const wx = (state.touch.mx + state.touch.my) * Math.SQRT1_2;
+      const wy = (state.touch.my - state.touch.mx) * Math.SQRT1_2;
+      const base = state.pred || state.me || { x: 0, y: 0 };
+      state.touch.lastAimX = base.x + 8 + wx * 120;
+      state.touch.lastAimY = base.y + 8 + wy * 120;
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
       const dead = Math.hypot(state.touch.mx, state.touch.my) < 0.12;
       if (dead) { state.touch.mx = 0; state.touch.my = 0; }
@@ -1117,8 +1238,15 @@
     const meDraw = focus || { x: state.map.w * TILE / 2, y: state.map.h * TILE / 2 };
     const worldW = state.map.w * TILE;
     const worldH = state.map.h * TILE;
-    const targetX = clamp(meDraw.x + 8 - canvas.width / 2, 0, Math.max(0, worldW - canvas.width));
-    const targetY = clamp(meDraw.y + 8 - canvas.height / 2, 0, Math.max(0, worldH - canvas.height));
+    const focusIso = isoPoint(meDraw.x + 8, meDraw.y + 16);
+    // Bounds of the projected diamond. The camera slides along the screen
+    // plane, not the old top-down world rectangle.
+    const left = -worldH * ISO_X;
+    const right = worldW * ISO_X;
+    const top = 0;
+    const bottom = (worldW + worldH) * ISO_Y;
+    const targetX = clamp(focusIso.x - canvas.width / 2, left, Math.max(left, right - canvas.width));
+    const targetY = clamp(focusIso.y - canvas.height / 2, top, Math.max(top, bottom - canvas.height));
     const k = 1 - Math.exp(-14 * (dt / 1000));
     if (!state.cam.ready) {
       state.cam.x = targetX; state.cam.y = targetY; state.cam.ready = true;
@@ -1126,8 +1254,9 @@
       state.cam.x += (targetX - state.cam.x) * k;
       state.cam.y += (targetY - state.cam.y) * k;
     }
-    state.mouse.worldX = state.cam.x + state.mouse.x;
-    state.mouse.worldY = state.cam.y + state.mouse.y;
+    const w = screenToWorld(state.mouse.x, state.mouse.y);
+    state.mouse.worldX = w.x;
+    state.mouse.worldY = w.y;
   }
 
   // ---------------------------------------------------------------------------
@@ -1227,9 +1356,9 @@
     return tiles[ty][tx];
   }
 
-  function drawTerminal(t, time) {
-    const px = t.x * TILE - state.cam.x;
-    const py = t.y * TILE - state.cam.y;
+  function drawTerminal(t, time, sp) {
+    const px = sp.x;
+    const py = sp.y;
     const pulse = 0.6 + Math.sin(time * 0.003 + t.x) * 0.25;
     ctx.save();
     if (t.active) {
@@ -1266,9 +1395,42 @@
     ctx.restore();
   }
 
-  function drawChest(c) {
-    const px = c.x - state.cam.x;
-    const py = c.y - state.cam.y;
+  function drawGate(gate, time, sp) {
+    const cx = sp.x;
+    const cy = sp.y;
+    const pulse = 0.55 + Math.sin(time * 0.004) * 0.35;
+    ctx.save();
+    const hw = TILE * ISO_X * 0.9;
+    const hh = TILE * ISO_Y * 0.9;
+    ctx.globalAlpha = 0.22 * pulse;
+    ctx.fillStyle = '#7dffb0';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, hw + 12, hh + 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#7dffb0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - hh); ctx.lineTo(cx + hw, cy);
+    ctx.lineTo(cx, cy + hh); ctx.lineTo(cx - hw, cy);
+    ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = 'rgba(40,90,66,0.75)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - hh + 3); ctx.lineTo(cx + hw - 3, cy);
+    ctx.lineTo(cx, cy + hh - 3); ctx.lineTo(cx - hw + 3, cy);
+    ctx.closePath(); ctx.fill();
+    // Down-pointing elevator arrow.
+    ctx.fillStyle = `rgba(160,255,200,${0.65 + pulse * 0.3})`;
+    ctx.beginPath();
+    ctx.moveTo(cx - 6, cy - 5); ctx.lineTo(cx + 6, cy - 5);
+    ctx.lineTo(cx, cy + 5);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawChest(c, sp) {
+    const px = sp.x;
+    const py = sp.y;
     ctx.save();
     if (!c.opened) {
       ctx.globalAlpha = 0.2;
@@ -1287,9 +1449,9 @@
     ctx.restore();
   }
 
-  function drawBloodstain(blood) {
-    const px = blood.x - state.cam.x;
-    const py = blood.y - state.cam.y;
+  function drawBloodstain(blood, sp) {
+    const px = sp.x;
+    const py = sp.y;
     ctx.save();
     ctx.fillStyle = 'rgba(170,30,64,0.75)';
     ctx.beginPath(); ctx.ellipse(px + 8, py + 14, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
@@ -1313,33 +1475,35 @@
     const me = state.me;
     const focus = state.pred || me;
     for (const p of players) {
+      const g = worldToScreen(p.x + 8, p.y + 16);
       if (p.dead) {
-        const px = p.x - state.cam.x;
-        const py = p.y - state.cam.y;
-        drawLabel(px + 8, py - 5, p.name + ' (мертв)', '#9aa');
+        drawLabel(g.x, g.y - 6, p.name + ' (мертв)', '#9aa');
         continue;
       }
-      const px = p.x - state.cam.x;
-      const py = p.y - state.cam.y;
       ctx.fillStyle = 'rgba(0,0,0,0.72)';
-      ctx.fillRect(px - 1, py - 9, 18, 4);
+      ctx.fillRect(g.x - 10, g.y - 34, 20, 4);
       ctx.fillStyle = p.id === state.playerId ? '#7dffb0' : '#8ad0ff';
-      ctx.fillRect(px - 1, py - 9, 18 * clamp((p.hp || 0) / (p.maxHp || 1), 0, 1), 2);
-      drawLabel(px + 8, py - 12, p.name, p.id === state.playerId ? '#9ff7ff' : '#ffd5ff');
+      ctx.fillRect(g.x - 10, g.y - 34, 20 * clamp((p.hp || 0) / (p.maxHp || 1), 0, 1), 2);
+      drawLabel(g.x, g.y - 38, p.name, p.id === state.playerId ? '#9ff7ff' : '#ffd5ff');
       if (focus && p.id === state.playerId) {
         // Subtle local marker keeps the controlled character readable in co-op.
         ctx.strokeStyle = 'rgba(125,255,176,0.32)';
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(px + 8, py + 16, 8, 2.6, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(g.x, g.y, 9, 3.2, 0, 0, Math.PI * 2); ctx.stroke();
       }
     }
   }
 
   function drawEffects() {
+    // World radii become ellipses on the isometric ground.
+    const RX = Math.SQRT2 * ISO_X;
+    const RY = Math.SQRT2 * ISO_Y;
     for (const p of fx) {
       const a = clamp(p.life / p.max, 0, 1);
-      const x = p.x - state.cam.x;
-      const y = p.y - state.cam.y;
+      const g = worldToScreen(p.x, p.y);
+      const x = g.x;
+      const y = g.y;
+      const ang = isoAngle(p.ang || 0);
       if (p.type === 'text') {
         ctx.save();
         ctx.globalAlpha = a;
@@ -1351,15 +1515,17 @@
         ctx.fillText(p.text, x, y);
         ctx.restore();
       } else if (p.type === 'slash') {
+        const rx = p.range * 0.82 * RX;
+        const ry = p.range * 0.82 * RY;
         ctx.save();
         ctx.globalAlpha = a * 0.85;
         ctx.strokeStyle = p.color;
         ctx.lineCap = 'round';
         ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(x, y, p.range * 0.82, p.ang - 0.55, p.ang + 0.55); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, ang - 0.55, ang + 0.55); ctx.stroke();
         ctx.globalAlpha = a * 0.3;
         ctx.lineWidth = 7;
-        ctx.beginPath(); ctx.arc(x, y, p.range * 0.82, p.ang - 0.4, p.ang + 0.4); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, ang - 0.4, ang + 0.4); ctx.stroke();
         ctx.restore();
       } else if (p.type === 'spark') {
         ctx.save();
@@ -1373,7 +1539,7 @@
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.arc(x, y, 12 * (1 - a) + 3, p.ang - 0.2, p.ang + 0.2);
+        ctx.ellipse(x, y, 12 * (1 - a) + 3, (12 * (1 - a) + 3) * (ISO_Y / ISO_X), 0, ang - 0.2, ang + 0.2);
         ctx.closePath(); ctx.fill();
         ctx.restore();
       } else if (p.type === 'warn') {
@@ -1381,27 +1547,28 @@
         ctx.globalAlpha = a * 0.5;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x, y, p.r * RX, p.r * RY, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = a * 0.12;
         ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x, y, p.r * RX, p.r * RY, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       } else if (p.type === 'slam') {
         const t = 1 - a;
         ctx.save();
         ctx.globalAlpha = a * 0.4;
         ctx.fillStyle = '#ff6b5f';
-        ctx.beginPath(); ctx.arc(x, y, p.r * (0.6 + t * 0.8), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x, y, p.r * (0.6 + t * 0.8) * RX, p.r * (0.6 + t * 0.8) * RY, 0, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = a * 0.8;
         ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x, y, p.r * (0.5 + t), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x, y, p.r * (0.5 + t) * RX, p.r * (0.5 + t) * RY, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       } else if (p.type === 'line') {
+        const len = p.range * 0.92;
         ctx.save();
         ctx.globalAlpha = a * 0.75;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(p.ang) * p.range, y + Math.sin(p.ang) * p.range); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); ctx.stroke();
         ctx.restore();
       }
     }
@@ -1414,15 +1581,21 @@
     if (state.railBeams.length) {
       state.railBeams = state.railBeams.filter((b) => ts - b.startedAt < b.duration);
       for (const b of state.railBeams) {
-        b.progress = clamp((ts - b.startedAt) / b.duration, 0, 1);
-        Art.drawRailBeam(ctx, b, { cam: state.cam });
+        const p1 = worldToScreen(b.x1, b.y1);
+        const p2 = worldToScreen(b.x2, b.y2);
+        Art.drawRailBeam(ctx, {
+          ...b,
+          x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+          progress: clamp((ts - b.startedAt) / b.duration, 0, 1),
+        }, { cam: { x: 0, y: 0 } });
       }
     }
     if (state.levelBursts.length) {
       state.levelBursts = state.levelBursts.filter((b) => ts - b.startedAt < b.duration);
       for (const b of state.levelBursts) {
         const prog = clamp((ts - b.startedAt) / b.duration, 0, 1);
-        Art.drawLevelUpBurst(ctx, b.x - state.cam.x, b.y - state.cam.y, prog);
+        const p = worldToScreen(b.x, b.y);
+        Art.drawLevelUpBurst(ctx, p.x, p.y, prog);
       }
     }
   }
@@ -1451,6 +1624,10 @@
     for (const t of state.terminals) {
       mctx.fillRect(t.x * scaleX - 1, t.y * scaleY - 1, 3, 3);
     }
+    if (state.gate && state.gate.active) {
+      mctx.fillStyle = '#7dffb0';
+      mctx.fillRect((state.gate.x / TILE) * scaleX - 2, (state.gate.y / TILE) * scaleY - 2, 5, 5);
+    }
     for (const e of enemies) {
       if (!e.alive) continue;
       mctx.fillStyle = e.boss ? '#ff4fd8' : '#ff7a7a';
@@ -1460,11 +1637,20 @@
       mctx.fillStyle = p.id === state.playerId ? '#7dffb0' : '#ffd86a';
       mctx.fillRect((p.x / TILE) * scaleX - 1, (p.y / TILE) * scaleY - 1, 3, 3);
     }
-    // Viewport rectangle
-    const vx = (state.cam.x / TILE) * scaleX;
-    const vy = (state.cam.y / TILE) * scaleY;
-    const vw = (canvas.width / TILE) * scaleX;
-    const vh = (canvas.height / TILE) * scaleY;
+    // Viewport: the isometric screen rectangle projected back to world space
+    // becomes a diamond, so draw its axis-aligned bounding box.
+    const corners = [
+      [0, 0], [canvas.width, 0], [0, canvas.height], [canvas.width, canvas.height],
+    ].map(([sx, sy]) => screenToWorld(sx, sy));
+    let minWX = Infinity, minWY = Infinity, maxWX = -Infinity, maxWY = -Infinity;
+    for (const c of corners) {
+      minWX = Math.min(minWX, c.x); maxWX = Math.max(maxWX, c.x);
+      minWY = Math.min(minWY, c.y); maxWY = Math.max(maxWY, c.y);
+    }
+    const vx = clamp((minWX / TILE) * scaleX, 0, mini.width);
+    const vy = clamp((minWY / TILE) * scaleY, 0, mini.height);
+    const vw = clamp((maxWX / TILE) * scaleX - vx, 0, mini.width - vx);
+    const vh = clamp((maxWY / TILE) * scaleY - vy, 0, mini.height - vy);
     mctx.strokeStyle = 'rgba(160,220,255,0.4)';
     mctx.strokeRect(vx, vy, vw, vh);
     mctx.strokeStyle = '#6a8ab0';
@@ -1475,8 +1661,9 @@
     if (state.touch.enabled) {
       const target = findAutoTarget();
       if (!target) return;
-      const x = target.x + target.w / 2 - state.cam.x;
-      const y = target.y + target.h / 2 - state.cam.y;
+      const g = worldToScreen(target.x + target.w / 2, target.y + target.h / 2);
+      const x = g.x;
+      const y = g.y;
       ctx.save();
       ctx.strokeStyle = 'rgba(255,120,190,0.8)';
       ctx.lineWidth = 1.2;
@@ -1546,6 +1733,65 @@
     // Intentionally empty placeholder for non-blocking chapter titles.
   }
 
+  function tileHash(x, y) {
+    const n = (x * 73856093) ^ (y * 19349663);
+    return (n >>> 0) / 4294967295;
+  }
+
+  // Raised pseudo-3D wall block. The floor pass draws the wall's top-down
+  // texture; this overlays a south-facing extrusion plus a lit top face.
+  function drawWallBlock(cx, cy, tx, ty) {
+    const hw = TILE * ISO_X;
+    const hh = TILE * ISO_Y;
+    const top = cy - WALL_H;
+    const h = tileHash(tx, ty);
+
+    ctx.fillStyle = '#141b29';
+    ctx.beginPath();
+    ctx.moveTo(cx - hw, cy); ctx.lineTo(cx, cy + hh);
+    ctx.lineTo(cx, top + hh); ctx.lineTo(cx - hw, top);
+    ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = '#1e283b';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + hh); ctx.lineTo(cx + hw, cy);
+    ctx.lineTo(cx + hw, top); ctx.lineTo(cx, top + hh);
+    ctx.closePath(); ctx.fill();
+
+    // Occasional neon strips running along the wall face.
+    if ((tx * 7 + ty * 5) % 4 === 0) {
+      ctx.strokeStyle = (tx + ty) % 2 ? 'rgba(255,79,216,0.45)' : 'rgba(72,242,255,0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - hw * 0.55, cy - WALL_H * 0.5);
+      ctx.lineTo(cx + hw * 0.55, cy - WALL_H * 0.5);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = h > 0.75 ? '#35445f' : '#2c384f';
+    ctx.beginPath();
+    ctx.moveTo(cx, top - hh); ctx.lineTo(cx + hw, top);
+    ctx.lineTo(cx, top + hh); ctx.lineTo(cx - hw, top);
+    ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = 'rgba(120,170,240,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(cx, top - hh * 0.55); ctx.lineTo(cx + hw * 0.55, top);
+    ctx.lineTo(cx, top + hh * 0.55); ctx.lineTo(cx - hw * 0.55, top);
+    ctx.closePath(); ctx.fill();
+
+    if (h > 0.9) {
+      ctx.fillStyle = 'rgba(255,216,130,0.42)';
+      ctx.fillRect(cx - 2, top - 2, 3, 2);
+    }
+    ctx.strokeStyle = 'rgba(150,195,255,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, top - hh); ctx.lineTo(cx + hw, top);
+    ctx.lineTo(cx, top + hh); ctx.lineTo(cx - hw, top);
+    ctx.closePath(); ctx.stroke();
+  }
+
   function draw(time) {
     const sample = sampleSnapshot(now() - INTERP_DELAY);
     let players = sample.players || [];
@@ -1587,74 +1833,176 @@
       return;
     }
 
-    ctx.save();
-    ctx.translate(state.renderShake.x, state.renderShake.y);
+    const shakeX = state.renderShake.x;
+    const shakeY = state.renderShake.y;
 
-    const sx = Math.floor(state.cam.x / TILE);
-    const sy = Math.floor(state.cam.y / TILE);
-    const ex = Math.min(state.map.w, sx + Math.ceil((canvas.width + 8) / TILE) + 2);
-    const ey = Math.min(state.map.h, sy + Math.ceil((canvas.height + 8) / TILE) + 2);
-    for (let y = Math.max(0, sy); y < ey; y++) {
-      for (let x = Math.max(0, sx); x < ex; x++) {
-        Art.drawTile(ctx, tileAt(x, y), x * TILE - state.cam.x, y * TILE - state.cam.y, x, y, time);
+    // Ground pass: draw the tile art through the isometric transform. Keeping
+    // tiles in one transformed batch makes the floor seamless and cheap.
+    ctx.save();
+    ctx.setTransform(ISO_X, ISO_Y, -ISO_X, ISO_Y, -state.cam.x + shakeX, -state.cam.y + shakeY);
+    for (let y = 0; y < state.map.h; y++) {
+      for (let x = 0; x < state.map.w; x++) {
+        const c = isoPoint((x + 0.5) * TILE, (y + 0.5) * TILE);
+        const px = c.x - state.cam.x;
+        const py = c.y - state.cam.y;
+        if (px < -60 || px > canvas.width + 60 || py < -60 || py > canvas.height + 70) continue;
+        Art.drawTile(ctx, tileAt(x, y), x * TILE, y * TILE, x, y, time);
       }
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    // Depth-sorted world sprites: tall wall blocks, pickups, enemies, players.
+    const drawables = [];
+    for (let y = 0; y < state.map.h; y++) {
+      for (let x = 0; x < state.map.w; x++) {
+        if (tileAt(x, y) !== 1) continue;
+        const c = worldToScreen((x + 0.5) * TILE, (y + 0.5) * TILE);
+        if (c.x < -70 || c.x > canvas.width + 70 || c.y < -70 || c.y > canvas.height + 100) continue;
+        drawables.push({
+          depth: c.y,
+          draw: () => drawWallBlock(c.x, c.y, x, y),
+        });
+      }
+    }
+
+    if (state.gate && state.gate.active) {
+      const g = worldToScreen(state.gate.x + 16, state.gate.y + 16);
+      drawables.push({ depth: g.y, draw: () => drawGate(state.gate, time, g) });
     }
 
     for (const t of state.terminals) {
-      drawTerminal(t, time);
-      if (state.me && Math.hypot((state.me.x + 8) - (t.x * TILE + 16), (state.me.y + 8) - (t.y * TILE + 16)) < 42) {
-        drawLabel(t.x * TILE - state.cam.x + 16, t.y * TILE - state.cam.y - 5, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E терминал', '#9ff7ff');
-      }
+      const p = worldToScreen((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
+      const sp = { x: p.x - 16, y: p.y - 22 };
+      drawables.push({ depth: p.y, draw: () => drawTerminal(t, time, sp) });
     }
 
     for (const c of state.chests) {
-      drawChest(c);
-      if (!c.opened && state.me && Math.hypot((state.me.x + 8) - (c.x + 8), (state.me.y + 8) - (c.y + 8)) < 32) {
-        drawLabel(c.x - state.cam.x + 8, c.y - state.cam.y - 4, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E контейнер', '#ffe7a0');
-      }
+      const p = worldToScreen(c.x + 8, c.y + 16);
+      const sp = { x: p.x - 8, y: p.y - 16 };
+      drawables.push({ depth: p.y, draw: () => drawChest(c, sp) });
     }
 
     for (const p of state.players) {
       if (!p.blood || p.blood.credits <= 0) continue;
-      drawBloodstain(p.blood);
-      if (state.me && Math.hypot((state.me.x + 8) - (p.blood.x + 8), (state.me.y + 8) - (p.blood.y + 8)) < 32) {
-        drawLabel(p.blood.x - state.cam.x + 8, p.blood.y - state.cam.y - 3, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E кредиты', '#7dffb0');
-      }
+      const g = worldToScreen(p.blood.x + 8, p.blood.y + 14);
+      const sp = { x: g.x - 8, y: g.y - 14 };
+      drawables.push({ depth: g.y, draw: () => drawBloodstain(p.blood, sp) });
     }
 
     for (const it of state.items) {
-      Art.drawItem(ctx, it, { cam: state.cam, time });
-      if (state.me && Math.hypot((state.me.x + 8) - (it.x + 7), (state.me.y + 8) - (it.y + 7)) < 32) {
-        const label = it.kind === 'credits' ? 'кредиты' : it.kind === 'stim' ? 'стимпак' : (it.name || 'предмет');
-        drawLabel(it.x - state.cam.x + 7, it.y - state.cam.y - 4, (state.touch.enabled ? '' : 'E ') + label, '#ffe7a0');
-      }
+      const g = worldToScreen(it.x + 7, it.y + 14);
+      const drawn = { ...it, x: g.x - 7, y: g.y - 14 };
+      drawables.push({
+        depth: g.y,
+        draw: () => Art.drawItem(ctx, drawn, { cam: { x: 0, y: 0 }, time }),
+      });
     }
 
     for (const g of state.ghosts || []) {
-      const px = g.x - state.cam.x;
-      const py = g.y - state.cam.y;
-      ctx.save();
-      ctx.globalAlpha = 0.3;
-      ctx.fillStyle = '#9ad0ff';
-      ctx.fillRect(px + 4, py + 2, 8, 12);
-      ctx.restore();
-      drawLabel(px + 8, py - 4, g.name + ' (призрак)', '#9ad0ff');
+      const p = worldToScreen(g.x + 8, g.y + 14);
+      drawables.push({
+        depth: p.y,
+        draw: () => {
+          ctx.save();
+          ctx.globalAlpha = 0.3;
+          ctx.fillStyle = '#9ad0ff';
+          ctx.fillRect(p.x - 4, p.y - 12, 8, 12);
+          ctx.restore();
+        },
+      });
     }
 
     for (const e of enemies) {
       if (!e.alive) continue;
-      Art.drawEnemy(ctx, e, { cam: state.cam, time });
-      if (e.boss) drawLabel(e.x - state.cam.x + e.w / 2, e.y - state.cam.y - 14, e.name, '#ffb0d0');
+      const g = worldToScreen(e.x + e.w / 2, e.y + e.h);
+      const drawn = {
+        ...e,
+        x: g.x - e.w / 2,
+        y: g.y - e.h,
+        dir: isoAngle(e.dir),
+        telegraphAngle: isoAngle(e.telegraphAngle),
+      };
+      drawables.push({
+        depth: g.y,
+        draw: () => Art.drawEnemy(ctx, drawn, { cam: { x: 0, y: 0 }, time }),
+      });
     }
 
     for (const p of players) {
-      Art.drawPlayer(ctx, p, { cam: state.cam, time, isMe: p.id === state.playerId });
+      const g = worldToScreen(p.x + 8, p.y + 16);
+      const drawn = {
+        ...p,
+        x: g.x - 8,
+        y: g.y - 16,
+        dir: isoAngle(p.dir),
+        atkDir: isoAngle(p.atkDir),
+        rollDir: isoAngle(p.rollDir),
+      };
+      drawables.push({
+        depth: g.y,
+        draw: () => Art.drawPlayer(ctx, drawn, { cam: { x: 0, y: 0 }, time, isMe: p.id === state.playerId }),
+      });
     }
-    drawPlayerLabels(players);
 
     for (const pr of projectiles) {
-      Art.drawProjectile(ctx, pr, { cam: state.cam, time });
+      const g = worldToScreen(pr.x, pr.y);
+      const vx = pr.vx || 0;
+      const vy = pr.vy || 0;
+      const drawn = { ...pr, x: g.x, y: g.y, vx: (vx - vy) * ISO_X, vy: (vx + vy) * ISO_Y };
+      drawables.push({
+        depth: g.y,
+        draw: () => Art.drawProjectile(ctx, drawn, { cam: { x: 0, y: 0 }, time }),
+      });
     }
+
+    drawables.sort((a, b) => a.depth - b.depth);
+    for (const d of drawables) d.draw();
+
+    // Labels stay upright and always above the sprites.
+    for (const t of state.terminals) {
+      if (state.me && Math.hypot((state.me.x + 8) - (t.x * TILE + 16), (state.me.y + 8) - (t.y * TILE + 16)) < 42) {
+        const p = worldToScreen((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
+        drawLabel(p.x, p.y - 34, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E терминал', '#9ff7ff');
+      }
+    }
+    if (state.gate && state.gate.active && state.me
+      && Math.hypot((state.me.x + 8) - (state.gate.x + 16), (state.me.y + 8) - (state.gate.y + 16)) < 46) {
+      const p = worldToScreen(state.gate.x + 16, state.gate.y + 16);
+      drawLabel(p.x, p.y - 34, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E лифт', '#7dffb0');
+    }
+    for (const c of state.chests) {
+      if (!c.opened && state.me && Math.hypot((state.me.x + 8) - (c.x + 8), (state.me.y + 8) - (c.y + 8)) < 32) {
+        const p = worldToScreen(c.x + 8, c.y + 16);
+        drawLabel(p.x, p.y - 22, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E контейнер', '#ffe7a0');
+      }
+    }
+    for (const p of state.players) {
+      if (!p.blood || p.blood.credits <= 0) continue;
+      if (state.me && Math.hypot((state.me.x + 8) - (p.blood.x + 8), (state.me.y + 8) - (p.blood.y + 8)) < 32) {
+        const g = worldToScreen(p.blood.x + 8, p.blood.y + 14);
+        drawLabel(g.x, g.y - 8, state.touch.enabled ? 'ДЕЙСТВИЕ' : 'E кредиты', '#7dffb0');
+      }
+    }
+    for (const it of state.items) {
+      if (state.me && Math.hypot((state.me.x + 8) - (it.x + 7), (state.me.y + 8) - (it.y + 7)) < 32) {
+        const g = worldToScreen(it.x + 7, it.y + 14);
+        const label = it.kind === 'credits' ? 'кредиты' : it.kind === 'stim' ? 'стимпак' : (it.name || 'предмет');
+        drawLabel(g.x, g.y - 26, (state.touch.enabled ? '' : 'E ') + label, '#ffe7a0');
+      }
+    }
+    for (const g of state.ghosts || []) {
+      const p = worldToScreen(g.x + 8, g.y + 14);
+      drawLabel(p.x, p.y - 20, g.name + ' (призрак)', '#9ad0ff');
+    }
+    for (const e of enemies) {
+      if (!e.alive || !e.boss) continue;
+      const g = worldToScreen(e.x + e.w / 2, e.y + e.h);
+      drawLabel(g.x, g.y - 40, e.name, '#ffb0d0');
+    }
+    drawPlayerLabels(players);
 
     // Railgun beams + level-up bursts. Must be after projectiles (they are
     // "top layer" effects) but before drawEffects() so text still floats above.
@@ -1737,6 +2085,6 @@
   }
 
   setupJoin();
-  addLog('Совет: собери три ядра и не потеряй кредиты на кровавом пятне.', 'good');
+  addLog('Совет: собери шесть ядер в трёх секторах и не потеряй кредиты на кровавом пятне.', 'good');
   requestAnimationFrame(loop);
 })();

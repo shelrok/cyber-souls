@@ -44,6 +44,24 @@ const BOSS_STORY = {
     core: 'Ядро Сети',
     defeat: 'Фантом рассыпается на глитчи. Последнее ядро свободно.',
   },
+  sentinel: {
+    title: 'СЕНТИНЕЛ-9',
+    quote: '«Протокол: ни один бегун не покидает Корп-Шпиль».',
+    core: 'Щит-ядро',
+    defeat: 'Сентинел рушится, его щит-ядро гаснет. Лифты шпиля открыты.',
+  },
+  architect: {
+    title: 'АРХИТЕКТОР',
+    quote: '«Я построил этот город. Я же его и перестрою».',
+    core: 'Ядро Каркаса',
+    defeat: 'Архитектор распадается на чертежи. Каркас шпиля больше не держит сеть.',
+  },
+  oracle: {
+    title: 'ОРАКУЛ СЕТИ',
+    quote: '«Твоё будущее уже сохранено. Осталось только загрузить его».',
+    core: 'Первичное Ядро',
+    defeat: 'Оракул стирает сам себя. Первичное Ядро свободно — сеть падает навсегда.',
+  },
 };
 
 const TERMINAL_LORE = {
@@ -51,7 +69,66 @@ const TERMINAL_LORE = {
   t2: 'Терминал «Рынок»: «Они переписывают души на сервера. Если увидишь свой силуэт без тебя — беги».',
   t3: 'Терминал «Арена»: «Страж Арены не спит уже двенадцать лет. Его топор питается страхом зрителей».',
   t4: 'Терминал «Крыша»: «Оверзир слушает только Корпор. Сними его — и дождь в районе впервые станет чистым».',
+  s2t1: 'Терминал «Шпиль-Лобби»: «Лифты заперты Сентинелом. Его щит питает весь этаж».',
+  s2t2: 'Терминал «Отдел кадров»: «Архитектор переписывает район по ночам. Не стой на синей линии».',
+  s2t3: 'Терминал «Щитовая»: «Сентинел не отступает. Ломай его щит, пока он не перезагрузился».',
+  s2t4: 'Терминал «Чертежи»: «Архитектор вызывает дронов из стен. Двигайся, не дай себя окружить».',
+  s3t1: 'Терминал «Сеть-Вход»: «Оракул уже видел этот бой. Он видел все бои. Почти все».',
+  s3t2: 'Терминал «Резерв»: «Не верь своим копиям. Оракул подбрасывает их в темноте».',
+  s3t3: 'Терминал «Архив»: «Первичное Ядро здесь. Один удар по Оракулу — и сеть отпустит район».',
+  s3t4: 'Терминал «Точка Входа»: «Если ты это читаешь, значит, Оракул ошибся впервые».',
 };
+
+// One entry per playable sector/level. Boss ids are the source of truth for
+// story progression; `exit` is where the elevator appears once the sector is clear.
+const SECTORS = [
+  {
+    id: 1,
+    name: 'NEON DISTRICT',
+    title: 'НЕОНОВЫЙ РАЙОН',
+    spawn: [5, 8],
+    exit: [8, 10],
+    bosses: ['warden', 'overseer', 'phantom'],
+    terminals: [
+      { id: 't1', x: 5, y: 8, name: 'Терминал: Убежище' },
+      { id: 't2', x: 29, y: 16, name: 'Терминал: Рынок' },
+      { id: 't3', x: 18, y: 36, name: 'Терминал: Арена' },
+      { id: 't4', x: 44, y: 5, name: 'Терминал: Крыша' },
+    ],
+  },
+  {
+    id: 2,
+    name: 'CORP SPIRE',
+    title: 'КОРП-ШПИЛЬ',
+    spawn: [4, 4],
+    exit: [8, 5],
+    bosses: ['sentinel', 'architect'],
+    terminals: [
+      { id: 's2t1', x: 4, y: 4, name: 'Терминал: Шпиль-Лобби' },
+      { id: 's2t2', x: 13, y: 18, name: 'Терминал: Отдел кадров' },
+      { id: 's2t3', x: 43, y: 8, name: 'Терминал: Щитовая' },
+      { id: 's2t4', x: 22, y: 35, name: 'Терминал: Чертежи' },
+    ],
+  },
+  {
+    id: 3,
+    name: 'NET VAULT',
+    title: 'СЕТЕВОЕ ХРАНИЛИЩЕ',
+    spawn: [4, 4],
+    exit: null,
+    bosses: ['oracle'],
+    terminals: [
+      { id: 's3t1', x: 4, y: 4, name: 'Терминал: Сеть-Вход' },
+      { id: 's3t2', x: 52, y: 4, name: 'Терминал: Резерв' },
+      { id: 's3t3', x: 4, y: 36, name: 'Терминал: Архив' },
+      { id: 's3t4', x: 52, y: 36, name: 'Терминал: Точка Входа' },
+    ],
+  },
+];
+
+const TOTAL_BOSSES = SECTORS.reduce((n, s) => n + s.bosses.length, 0);
+
+function sectorFor(level) { return SECTORS[clamp((level | 0) - 1, 0, SECTORS.length - 1)]; }
 
 const app = express();
 app.disable('x-powered-by');
@@ -92,6 +169,9 @@ const WEAPONS = {
   wardenAxe: { id:'wardenAxe', name:'Топор Стража', type:'melee', dmg:34, range:40, arc:1.1, cd:700, stamina:24, rarity:'boss' },
   overseerBlade:{ id:'overseerBlade', name:'Клинок Оверзира', type:'melee', dmg:36, range:42, arc:1.0, cd:520, stamina:22, rarity:'boss' },
   phantomDaggers:{ id:'phantomDaggers', name:'Фантомные клинки', type:'melee', dmg:20, range:30, arc:1.3, cd:300, stamina:12, rarity:'boss' },
+  sentinelBlade:{ id:'sentinelBlade', name:'Клинок Сентинела', type:'melee', dmg:40, range:44, arc:1.05, cd:640, stamina:26, rarity:'boss' },
+  arcCannon: { id:'arcCannon', name:'Дуговой Разряд', type:'ranged', dmg:32, range:380, cd:540, stamina:20, rarity:'boss', projSpeed:400 },
+  voidEdge:  { id:'voidEdge', name:'Кромка Пустоты', type:'melee', dmg:48, range:46, arc:1.15, cd:460, stamina:24, rarity:'boss' },
 };
 const ARMORS = {
   jacket:   { id:'jacket', name:'Кожаная куртка', def:2, rarity:'common' },
@@ -107,8 +187,9 @@ function cloneWeapon(id){ const b=WEAPONS[id]; return b ? { uid:uid(), kind:'wea
 function cloneArmor(id){ const b=ARMORS[id]; return b ? { uid:uid(), kind:'armor', ...b } : null; }
 function cloneImplant(id){ const b=IMPLANTS[id]; return b ? { uid:uid(), kind:'implant', ...b } : null; }
 
-function makeMap() {
-  const T = { FLOOR:0, WALL:1, NEON:2, HAZARD:3, ALLEY:4, METAL:5, ACID:6, TERMINAL:7 };
+const TILE_TYPES = { FLOOR:0, WALL:1, NEON:2, HAZARD:3, ALLEY:4, METAL:5, ACID:6, TERMINAL:7, VAULT:8 };
+
+function makeDistrictMap(T) {
   const map = Array.from({length: MAP_H}, () => Array(MAP_W).fill(T.FLOOR));
   for (let y=0;y<MAP_H;y++) for (let x=0;x<MAP_W;x++) if (x===0||y===0||x===MAP_W-1||y===MAP_H-1) map[y][x]=T.WALL;
   const blocks = [
@@ -144,7 +225,65 @@ function makeMap() {
   for (const [x,y] of doors) if (map[y]&&map[y][x]!==undefined) map[y][x]=T.ALLEY;
   // terminal pads
   for (const [x,y] of [[5,8],[29,16],[18,36],[44,5]]) { if(map[y]) map[y][x]=T.TERMINAL; }
-  return { map, T };
+  return map;
+}
+
+// CORP SPIRE — a tower of reinforced corridors. Every room is connected to
+// the corridor grid, so no boss can be sealed behind a wall.
+function makeSpireMap(T) {
+  const map = Array.from({length: MAP_H}, () => Array(MAP_W).fill(T.WALL));
+  const carve=(x,y,w,h,t=T.FLOOR)=>{ for(let yy=y;yy<y+h;yy++) for(let xx=x;xx<x+w;xx++) if(map[yy]&&map[yy][xx]!==undefined) map[yy][xx]=t; };
+  // corridor grid
+  for (const y of [5,14,23,32]) carve(2,y,56,2,T.ALLEY);
+  for (const x of [6,17,28,39,50]) carve(x,2,2,38,T.ALLEY);
+  // rooms / arenas
+  carve(2,2,9,5,T.NEON);        // spawn lobby
+  carve(34,2,22,11,T.METAL);    // sentinel shield hall
+  carve(18,27,15,12,T.METAL);   // architect drafting hall
+  carve(10,16,7,7,T.ALLEY);     // HR side room
+  carve(42,16,8,7,T.ALLEY);     // security side room
+  carve(2,27,8,7,T.NEON);       // lower-left rest room
+  // hazard strips
+  carve(12,8,3,2,T.HAZARD); carve(46,25,3,2,T.ACID); carve(20,20,2,2,T.HAZARD);
+  // terminal pads
+  for (const [x,y] of [[4,4],[13,18],[43,8],[22,35]]) if(map[y]) map[y][x]=T.TERMINAL;
+  return map;
+}
+
+// NET VAULT — a central server vault ringed by four archives and wide spokes.
+function makeVaultMap(T) {
+  const map = Array.from({length: MAP_H}, () => Array(MAP_W).fill(T.WALL));
+  const carve=(x,y,w,h,t=T.FLOOR)=>{ for(let yy=y;yy<y+h;yy++) for(let xx=x;xx<x+w;xx++) if(map[yy]&&map[yy][xx]!==undefined) map[yy][xx]=t; };
+  // outer ring corridors
+  carve(2,6,56,2,T.ALLEY);
+  carve(2,36,56,2,T.ALLEY);
+  carve(6,2,2,38,T.ALLEY);
+  carve(53,2,2,38,T.ALLEY);
+  // central vault
+  carve(18,13,24,17,T.VAULT);
+  // spokes to the vault
+  carve(6,20,12,2,T.ALLEY);
+  carve(42,20,12,2,T.ALLEY);
+  carve(29,6,2,7,T.ALLEY);
+  carve(29,30,2,6,T.ALLEY);
+  // corner archives
+  carve(2,2,10,7,T.NEON);
+  carve(48,2,10,7,T.METAL);
+  carve(2,33,10,7,T.NEON);
+  carve(48,33,10,7,T.METAL);
+  // hazards / data leaks
+  carve(25,17,2,2,T.ACID); carve(35,24,2,2,T.ACID); carve(22,26,2,2,T.HAZARD); carve(38,16,2,2,T.HAZARD);
+  // terminal pads
+  for (const [x,y] of [[4,4],[52,4],[4,36],[52,36]]) if(map[y]) map[y][x]=T.TERMINAL;
+  return map;
+}
+
+function makeMap(level = 1) {
+  const T = TILE_TYPES;
+  const n = clamp((level | 0) || 1, 1, SECTORS.length);
+  if (n === 2) return { map: makeSpireMap(T), T };
+  if (n === 3) return { map: makeVaultMap(T), T };
+  return { map: makeDistrictMap(T), T };
 }
 
 function isSolid(map, tx,ty){
@@ -206,11 +345,16 @@ function totalDef(p){ return (p.armor?.def||0) + (p.lvl>1 ? Math.floor((p.lvl-1)
 function maxHpFor(p){ return 100 + (p.lvl-1)*10 + (p.str*6) + (p.implant?.effect==='hp'?p.implant.value:0); }
 function maxStFor(p){ return 100 + (p.lvl-1)*5 + (p.dex*4) + (p.implant?.effect==='stamina'?p.implant.value:0); }
 
-function createRoom(code){
-  const { map } = makeMap();
+function createRoom(code, level = 1){
+  const n = clamp((level | 0) || 1, 1, SECTORS.length);
+  const sector = sectorFor(n);
+  const { map } = makeMap(n);
   const room = {
     code,
+    level: n,
+    sector: sector.name,
     map,
+    gate: null,
     createdAt: now(),
     lastActive: now(),
     players: new Map(), // id -> player
@@ -221,20 +365,16 @@ function createRoom(code){
     effects: [],
     chests: [],
     ghosts: [],
-    terminals: [
-      { id:'t1', x:5, y:8, name:'Терминал: Убежище', active:true },
-      { id:'t2', x:29, y:16, name:'Терминал: Рынок', active:false },
-      { id:'t3', x:18, y:36, name:'Терминал: Арена', active:false },
-      { id:'t4', x:44, y:5, name:'Терминал: Крыша', active:false },
-    ],
+    terminals: sector.terminals.map((t, i) => ({ ...t, active: i === 0 })),
     chat: [],
     tick: 0,
     story: {
-      version: 1,
-      total: 3,
+      version: 2,
+      total: TOTAL_BOSSES,
       cores: 0,
       defeated: [],
       ending: false,
+      level: n,
       startedAt: now(),
     },
   };
@@ -245,8 +385,10 @@ function createRoom(code){
 // ---------- Redis room persistence ----------
 function serializeRoom(room){
   return JSON.stringify({
-    v: 1,
+    v: 2,
     savedAt: now(),
+    level: room.level || 1,
+    gate: room.gate || null,
     enemies: room.enemies,
     items: room.items,
     chests: room.chests,
@@ -275,22 +417,27 @@ async function restoreRooms(){
       const raw = await redis.get(`cs:room:${code}`);
       if (!raw) continue;
       const data = JSON.parse(raw);
-      const room = createRoom(code);
+      const level = clamp(Number(data.level) || 1, 1, SECTORS.length);
+      const room = createRoom(code, level);
+      room.map = makeMap(level).map;
       if (Array.isArray(data.enemies)) room.enemies = data.enemies;
       if (Array.isArray(data.items)) room.items = data.items;
       if (Array.isArray(data.chests)) room.chests = data.chests;
       if (Array.isArray(data.terminals)) room.terminals = data.terminals;
       if (Array.isArray(data.ghosts)) room.ghosts = data.ghosts;
       if (Array.isArray(data.chat)) room.chat = data.chat;
+      if (data.gate && typeof data.gate === 'object') room.gate = data.gate;
       if (data.story && typeof data.story === 'object') {
         const defeated = Array.isArray(data.story.defeated) ? data.story.defeated : [];
-        const cores = clamp(Math.max(Number(data.story.cores) || 0, defeated.length), 0, 3);
+        const cores = clamp(Math.max(Number(data.story.cores) || 0, defeated.length), 0, TOTAL_BOSSES);
         room.story = {
           ...room.story,
           ...data.story,
+          total: TOTAL_BOSSES,
+          level,
           defeated,
           cores,
-          ending: !!data.story.ending || cores >= room.story.total,
+          ending: !!data.story.ending || cores >= TOTAL_BOSSES,
         };
       }
       room.players = new Map();
@@ -330,7 +477,17 @@ function makeEnemy(def){
   };
 }
 
-function seedRoom(room){
+function makeDropHelpers(room){
+  return {
+    dropWeapon:(x,y,id)=>{ const w=cloneWeapon(id); if(w) room.items.push({uid:uid(),x,y,w:14,h:14,kind:'weapon',...w}); },
+    dropArmor:(x,y,id)=>{ const a=cloneArmor(id); if(a) room.items.push({uid:uid(),x,y,w:14,h:14,kind:'armor',...a}); },
+    dropImplant:(x,y,id)=>{ const i=cloneImplant(id); if(i) room.items.push({uid:uid(),x,y,w:14,h:14,kind:'implant',...i}); },
+    dropStim:(x,y)=>room.items.push({uid:uid(),x,y,w:14,h:14,kind:'stim',id:'stim',name:'Стимпак',count:1,rarity:'common'}),
+    dropCredits:(x,y,amt=irand(8,18))=>room.items.push({uid:uid(),x,y,w:14,h:14,kind:'credits',id:'credits',name:'Кредиты',amount:amt,rarity:'common'}),
+  };
+}
+
+function seedDistrict(room){
   room.enemies = [
     makeEnemy({id:'p1',name:'Уличный панк',type:'punk',x:12*TILE,y:10*TILE,w:16,h:16,maxHp:36,dmg:8,speed:58,range:20,xp:16,credits:7,aggro:170}),
     makeEnemy({id:'p2',name:'Уличный панк',type:'punk',x:23*TILE,y:10*TILE,w:16,h:16,maxHp:36,dmg:8,speed:58,range:20,xp:16,credits:7,aggro:170}),
@@ -347,12 +504,7 @@ function seedRoom(room){
     makeEnemy({id:'overseer',name:'Оверзир MK-III',type:'boss2',boss:true,x:44*TILE,y:5*TILE,w:24,h:24,maxHp:360,dmg:20,speed:48,range:220,xp:200,credits:120,aggro:360,ranged:true,dropWeapon:'overseerBlade'}),
     makeEnemy({id:'phantom',name:'Фантом-Сетка',type:'boss3',boss:true,x:53*TILE,y:35*TILE,w:22,h:22,maxHp:280,dmg:18,speed:72,range:26,xp:180,credits:110,aggro:300,dropWeapon:'phantomDaggers'}),
   ];
-  room.items = [];
-  const dropWeapon=(x,y,id)=>{ const w=cloneWeapon(id); if(w) room.items.push({uid:uid(),x,y,w:14,h:14,kind:'weapon',...w}); };
-  const dropArmor=(x,y,id)=>{ const a=cloneArmor(id); if(a) room.items.push({uid:uid(),x,y,w:14,h:14,kind:'armor',...a}); };
-  const dropImplant=(x,y,id)=>{ const i=cloneImplant(id); if(i) room.items.push({uid:uid(),x,y,w:14,h:14,kind:'implant',...i}); };
-  const dropStim=(x,y)=>room.items.push({uid:uid(),x,y,w:14,h:14,kind:'stim',id:'stim',name:'Стимпак',count:1,rarity:'common'});
-  const dropCredits=(x,y,amt=irand(8,18))=>room.items.push({uid:uid(),x,y,w:14,h:14,kind:'credits',id:'credits',name:'Кредиты',amount:amt,rarity:'common'});
+  const { dropWeapon, dropArmor, dropImplant, dropStim, dropCredits } = makeDropHelpers(room);
   dropWeapon(7*TILE,9*TILE,'pistol');
   dropStim(25*TILE,16*TILE);
   dropWeapon(33*TILE,18*TILE,'blade');
@@ -368,7 +520,6 @@ function seedRoom(room){
   dropStim(33*TILE,26*TILE);
   dropCredits(28*TILE,30*TILE);
   dropWeapon(5*TILE,20*TILE,'katana');
-  // chests
   room.chests = [
     {uid:uid(),x:26*TILE+8,y:9*TILE+8,w:16,h:16,opened:false,loot:{kind:'armor',...cloneArmor('corp')}},
     {uid:uid(),x:6*TILE+8,y:32*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
@@ -376,8 +527,163 @@ function seedRoom(room){
   ];
 }
 
+function seedSpire(room){
+  room.enemies = [
+    makeEnemy({id:'p1',name:'Корп-патруль',type:'punk',x:12*TILE,y:5*TILE,w:16,h:16,maxHp:44,dmg:11,speed:62,range:20,xp:22,credits:10,aggro:190}),
+    makeEnemy({id:'p2',name:'Корп-патруль',type:'punk',x:24*TILE,y:14*TILE,w:16,h:16,maxHp:44,dmg:11,speed:62,range:20,xp:22,credits:10,aggro:190}),
+    makeEnemy({id:'p3',name:'Корп-патруль',type:'punk',x:44*TILE,y:5*TILE,w:16,h:16,maxHp:46,dmg:12,speed:64,range:20,xp:24,credits:11,aggro:190}),
+    makeEnemy({id:'d1',name:'Щит-дрон',type:'drone',x:30*TILE,y:5*TILE,w:16,h:16,maxHp:40,dmg:12,speed:50,range:200,xp:26,credits:12,aggro:260,ranged:true}),
+    makeEnemy({id:'d2',name:'Щит-дрон',type:'drone',x:46*TILE,y:18*TILE,w:16,h:16,maxHp:42,dmg:12,speed:52,range:210,xp:28,credits:13,aggro:270,ranged:true}),
+    makeEnemy({id:'d3',name:'Щит-дрон',type:'drone',x:12*TILE,y:18*TILE,w:16,h:16,maxHp:42,dmg:12,speed:52,range:210,xp:28,credits:13,aggro:270,ranged:true}),
+    makeEnemy({id:'b1',name:'Тяж-охранник',type:'brute',x:54*TILE,y:24*TILE,w:18,h:18,maxHp:110,dmg:20,speed:44,range:24,xp:44,credits:20,aggro:190}),
+    makeEnemy({id:'b2',name:'Тяж-охранник',type:'brute',x:20*TILE,y:33*TILE,w:18,h:18,maxHp:115,dmg:21,speed:44,range:24,xp:46,credits:21,aggro:190}),
+    makeEnemy({id:'s1',name:'Корп-снайпер',type:'sniper',x:36*TILE,y:23*TILE,w:16,h:16,maxHp:52,dmg:20,speed:42,range:340,xp:36,credits:17,aggro:360,ranged:true,sniper:true}),
+    makeEnemy({id:'s2',name:'Корп-снайпер',type:'sniper',x:30*TILE,y:14*TILE,w:16,h:16,maxHp:52,dmg:20,speed:42,range:340,xp:36,credits:17,aggro:360,ranged:true,sniper:true}),
+    // level 2 bosses
+    makeEnemy({id:'sentinel',name:'Сентинел-9',type:'boss4',boss:true,x:48*TILE,y:8*TILE,w:26,h:26,maxHp:460,dmg:24,speed:46,range:36,xp:240,credits:150,aggro:380,charger:true,dropWeapon:'sentinelBlade'}),
+    makeEnemy({id:'architect',name:'Архитектор',type:'boss5',boss:true,x:25*TILE,y:35*TILE,w:24,h:24,maxHp:420,dmg:22,speed:44,range:300,xp:260,credits:160,aggro:400,ranged:true,summoner:true,dropWeapon:'arcCannon'}),
+  ];
+  const { dropWeapon, dropArmor, dropImplant, dropStim, dropCredits } = makeDropHelpers(room);
+  dropWeapon(10*TILE,5*TILE,'pistol');
+  dropWeapon(20*TILE,14*TILE,'blade');
+  dropWeapon(45*TILE,16*TILE,'smg');
+  dropWeapon(50*TILE,12*TILE,'rifle');
+  dropWeapon(3*TILE,29*TILE,'katana');
+  dropArmor(44*TILE,17*TILE,'guard');
+  dropArmor(26*TILE,36*TILE,'corp');
+  dropImplant(30*TILE,5*TILE,'reflex');
+  dropImplant(20*TILE,36*TILE,'vital');
+  dropStim(8*TILE,5*TILE); dropStim(14*TILE,18*TILE); dropStim(25*TILE,33*TILE); dropStim(44*TILE,8*TILE);
+  dropCredits(16*TILE,5*TILE); dropCredits(36*TILE,14*TILE); dropCredits(48*TILE,24*TILE); dropCredits(12*TILE,32*TILE);
+  room.chests = [
+    {uid:uid(),x:12*TILE+8,y:20*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
+    {uid:uid(),x:45*TILE+8,y:18*TILE+8,w:16,h:16,opened:false,loot:{kind:'implant',...cloneImplant('reflex')}},
+    {uid:uid(),x:3*TILE+8,y:29*TILE+8,w:16,h:16,opened:false,loot:{kind:'armor',...cloneArmor('corp')}},
+  ];
+}
+
+function seedVault(room){
+  room.enemies = [
+    makeEnemy({id:'p1',name:'Инфо-фантом',type:'punk',x:10*TILE,y:6*TILE,w:16,h:16,maxHp:58,dmg:14,speed:70,range:20,xp:30,credits:14,aggro:210}),
+    makeEnemy({id:'p2',name:'Инфо-фантом',type:'punk',x:50*TILE,y:6*TILE,w:16,h:16,maxHp:58,dmg:14,speed:70,range:20,xp:30,credits:14,aggro:210}),
+    makeEnemy({id:'p3',name:'Инфо-фантом',type:'punk',x:10*TILE,y:36*TILE,w:16,h:16,maxHp:60,dmg:15,speed:72,range:20,xp:32,credits:15,aggro:210}),
+    makeEnemy({id:'p4',name:'Инфо-фантом',type:'punk',x:50*TILE,y:36*TILE,w:16,h:16,maxHp:60,dmg:15,speed:72,range:20,xp:32,credits:15,aggro:210}),
+    makeEnemy({id:'d1',name:'Сет-дрон',type:'drone',x:30*TILE,y:8*TILE,w:16,h:16,maxHp:54,dmg:15,speed:56,range:230,xp:34,credits:16,aggro:280,ranged:true}),
+    makeEnemy({id:'d2',name:'Сет-дрон',type:'drone',x:29*TILE,y:33*TILE,w:16,h:16,maxHp:54,dmg:15,speed:56,range:230,xp:34,credits:16,aggro:280,ranged:true}),
+    makeEnemy({id:'d3',name:'Сет-дрон',type:'drone',x:6*TILE,y:20*TILE,w:16,h:16,maxHp:54,dmg:15,speed:56,range:230,xp:34,credits:16,aggro:280,ranged:true}),
+    makeEnemy({id:'b1',name:'Глитч-громила',type:'brute',x:20*TILE,y:20*TILE,w:18,h:18,maxHp:150,dmg:24,speed:48,range:24,xp:56,credits:26,aggro:210}),
+    makeEnemy({id:'b2',name:'Глитч-громила',type:'brute',x:40*TILE,y:20*TILE,w:18,h:18,maxHp:150,dmg:24,speed:48,range:24,xp:56,credits:26,aggro:210}),
+    makeEnemy({id:'s1',name:'Сет-снайпер',type:'sniper',x:30*TILE,y:14*TILE,w:16,h:16,maxHp:66,dmg:22,speed:44,range:360,xp:44,credits:22,aggro:380,ranged:true,sniper:true}),
+    makeEnemy({id:'s2',name:'Сет-снайпер',type:'sniper',x:30*TILE,y:28*TILE,w:16,h:16,maxHp:66,dmg:22,speed:44,range:360,xp:44,credits:22,aggro:380,ranged:true,sniper:true}),
+    // final boss
+    makeEnemy({id:'oracle',name:'Оракул Сети',type:'boss6',boss:true,x:30*TILE,y:20*TILE,w:26,h:26,maxHp:680,dmg:26,speed:60,range:300,xp:420,credits:260,aggro:440,ranged:true,blink:true,summoner:true,dropWeapon:'voidEdge'}),
+  ];
+  const { dropWeapon, dropArmor, dropImplant, dropStim, dropCredits } = makeDropHelpers(room);
+  dropWeapon(10*TILE,6*TILE,'pistol');
+  dropWeapon(50*TILE,6*TILE,'blade');
+  dropWeapon(6*TILE,20*TILE,'smg');
+  dropWeapon(30*TILE,10*TILE,'rifle');
+  dropWeapon(30*TILE,34*TILE,'katana');
+  dropArmor(22*TILE,22*TILE,'guard');
+  dropArmor(38*TILE,22*TILE,'corp');
+  dropImplant(24*TILE,18*TILE,'reflex');
+  dropImplant(36*TILE,18*TILE,'vital');
+  dropStim(4*TILE,6*TILE); dropStim(52*TILE,6*TILE); dropStim(4*TILE,36*TILE); dropStim(52*TILE,36*TILE);
+  dropCredits(30*TILE,6*TILE); dropCredits(30*TILE,36*TILE); dropCredits(6*TILE,20*TILE); dropCredits(54*TILE,20*TILE);
+  room.chests = [
+    {uid:uid(),x:8*TILE+8,y:7*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
+    {uid:uid(),x:30*TILE+8,y:24*TILE+8,w:16,h:16,opened:false,loot:{kind:'implant',...cloneImplant('vital')}},
+    {uid:uid(),x:50*TILE+8,y:34*TILE+8,w:16,h:16,opened:false,loot:{kind:'armor',...cloneArmor('corp')}},
+  ];
+}
+
+function seedRoom(room){
+  room.items = [];
+  room.chests = [];
+  if (room.level === 2) seedSpire(room);
+  else if (room.level === 3) seedVault(room);
+  else seedDistrict(room);
+}
+
 function getRoom(code){ const c = roomCode(code); if(!rooms.has(c)) rooms.set(c, createRoom(c)); return rooms.get(c); }
 function roomSpawn(room){ const t = room.terminals.find(x=>x.active) || room.terminals[0]; return {x:t.x*TILE+8, y:t.y*TILE+8}; }
+
+function sectorBosses(level){ return sectorFor(level).bosses; }
+function sectorCleared(room){
+  const ids = sectorBosses(room.level);
+  return ids.length > 0 && ids.every((id) => (room.story?.defeated || []).includes(id));
+}
+
+// Bosses must never teleport into a wall. Search outward from the requested
+// point for a footprint that fits, then fall back to the boss spawn.
+function findFreeSpot(room, x, y, w, h, maxR = 280){
+  const cx = clamp(x, 4, WORLD_W - w - 4);
+  const cy = clamp(y, 4, WORLD_H - h - 4);
+  if (canOccupy(room, cx, cy, w, h)) return { x: cx, y: cy };
+  for (let r = 24; r <= maxR; r += 24){
+    for (let i = 0; i < 16; i++){
+      const a = (i / 16) * Math.PI * 2 + r * 0.11;
+      const nx = clamp(cx + Math.cos(a) * r, 4, WORLD_W - w - 4);
+      const ny = clamp(cy + Math.sin(a) * r, 4, WORLD_H - h - 4);
+      if (canOccupy(room, nx, ny, w, h)) return { x: nx, y: ny };
+    }
+  }
+  return null;
+}
+function teleportEnemy(room, e, x, y){
+  const spot = findFreeSpot(room, x, y, e.w, e.h);
+  if (spot){ e.x = spot.x; e.y = spot.y; return true; }
+  const home = findFreeSpot(room, e.spawnX, e.spawnY, e.w, e.h);
+  if (home){ e.x = home.x; e.y = home.y; return true; }
+  return false;
+}
+
+function maybeUnlockGate(room){
+  if (!room || room.level >= SECTORS.length) return;
+  if (room.gate && room.gate.active) return;
+  if (!sectorCleared(room)) return;
+  const exit = sectorFor(room.level).exit;
+  if (!exit) return;
+  room.gate = { active: true, x: exit[0] * TILE, y: exit[1] * TILE };
+  sys(room, 'Сектор зачищен. Лифт вниз открыт — найди его у терминала.');
+  pushEffect(room, 'text', { x: exit[0] * TILE + 16, y: exit[1] * TILE, text: 'ЛИФТ ОТКРЫТ', color: '#7dffb0' });
+}
+
+function advanceLevel(room){
+  if (!room || room.level >= SECTORS.length) return false;
+  const next = room.level + 1;
+  const sector = sectorFor(next);
+  room.level = next;
+  room.sector = sector.name;
+  room.map = makeMap(next).map;
+  room.gate = null;
+  room.projectiles = [];
+  room.effects = [];
+  room.items = [];
+  room.chests = [];
+  room.terminals = sector.terminals.map((t, i) => ({ ...t, active: i === 0 }));
+  if (room.story) room.story.level = next;
+  seedRoom(room);
+
+  const spawn = { x: sector.spawn[0] * TILE + 8, y: sector.spawn[1] * TILE + 8 };
+  for (const p of room.players.values()){
+    p.x = spawn.x; p.y = spawn.y; p.spawn = { ...spawn }; p.blood = null;
+    p.hp = p.maxHp; p.st = p.maxSt; p.invuln = 1500;
+    p.dead = false; p.dashTime = 0; p.attackCd = 0;
+  }
+  sys(room, `Спуск в сектор: ${sector.title}.`);
+  pushEffect(room, 'text', { x: spawn.x, y: spawn.y, text: 'НОВЫЙ СЕКТОР', color: '#7dffb0' });
+  // The map changed: every client needs the new tile grid before the next state.
+  for (const ws of room.sockets.values()){
+    send(ws, {
+      type: 'level', level: next, sector: sector.name, title: sector.title,
+      map: { w: MAP_W, h: MAP_H, tile: TILE, tiles: room.map },
+      story: room.story,
+    });
+  }
+  saveRoom(room);
+  return true;
+}
 
 function broadcast(room, msg){
   const data = JSON.stringify(msg);
@@ -440,6 +746,9 @@ function makeLootFromEnemy(e){
     drops.push({kind:'stim', count:1});
     drops.push({kind:'credits', amount: 40 + irand(0,30)});
     if (e.id==='phantom') drops.push({kind:'implant', ...cloneImplant('vital')});
+    if (e.id==='sentinel') drops.push({kind:'armor', ...cloneArmor('corp')});
+    if (e.id==='architect') drops.push({kind:'implant', ...cloneImplant('reflex')});
+    if (e.id==='oracle') { drops.push({kind:'implant', ...cloneImplant('vital')}); drops.push({kind:'credits', amount: 120}); }
     // Railgun: guaranteed from Overseer (its signature weapon), rare from Phantom.
     if (e.id === 'overseer') {
       drops.push({kind:'weapon', ...cloneWeapon('railgun')});
@@ -509,20 +818,24 @@ function damageEnemy(room, sourcePlayer, e, dmg, knockAng=0){
     sys(room, `${e.name} уничтожен.` + (e.boss ? ' Босс повержен!' : ''));
     if (e.boss) {
       pushEffect(room,'bossdown',{x:e.x,y:e.y,name:e.name});
-      // Co-op story progression: every boss releases one district core.
-      room.story = room.story || { version:1, total:3, cores:0, defeated:[], ending:false, startedAt:now() };
+      // Co-op story progression: every boss releases one core. Each sector
+      // unlocks an elevator; only the final sector ends the run.
+      room.story = room.story || { version:2, total:TOTAL_BOSSES, cores:0, defeated:[], ending:false, level:room.level, startedAt:now() };
+      room.story.total = TOTAL_BOSSES;
       if (!room.story.defeated.includes(e.id)) {
         room.story.defeated.push(e.id);
-        room.story.cores = clamp(room.story.defeated.length, 0, room.story.total);
+        room.story.cores = clamp(room.story.defeated.length, 0, TOTAL_BOSSES);
         const lore = BOSS_STORY[e.id];
         if (lore) {
           sys(room, `Ядро получено: ${lore.core}. ${lore.defeat}`);
           pushEffect(room,'text',{x:e.x+e.w/2,y:e.y-16,text:`ЯДРО: ${lore.core.toUpperCase()}`,color:'#ffd36a'});
         }
-        if (room.story.cores >= room.story.total) {
+        if (room.story.cores >= TOTAL_BOSSES) {
           room.story.ending = true;
-          sys(room, 'Все три ядра собраны. Район просыпается: корпоративная сеть падает.');
+          sys(room, 'Все ядра собраны. Район просыпается: корпоративная сеть падает.');
           pushEffect(room,'text',{x:e.x+e.w/2,y:e.y-32,text:'РАЙОН СВОБОДЕН',color:'#7dffb0'});
+        } else {
+          maybeUnlockGate(room);
         }
       }
     }
@@ -637,6 +950,13 @@ function useStim(room,p){
 }
 
 function tryPickupOrTerminal(room,p){
+  // elevator to the next sector
+  if (room.gate && room.gate.active){
+    if (Math.hypot((p.x+8)-(room.gate.x+16),(p.y+8)-(room.gate.y+16)) < 36){
+      advanceLevel(room);
+      return;
+    }
+  }
   // bloodstain
   for (const other of room.players.values()){
     if (other.blood && Math.hypot((p.x+8)-(other.blood.x+8),(p.y+8)-(other.blood.y+8)) < 28){
@@ -857,6 +1177,29 @@ function enemyShoot(room,e,ang,count=1,spread=0.1,speed=190,dmg=e.dmg){
   }
 }
 
+function summonMinions(room, e, count = 2){
+  const alive = room.enemies.reduce((n, x) => n + (x.alive ? 1 : 0), 0);
+  if (alive > 22) return;
+  const wave = clamp((room.level || 1), 1, 3);
+  for (let i = 0; i < count; i++){
+    const ox = rand(-140, 140), oy = rand(-140, 140);
+    const spot = findFreeSpot(room, e.x + ox, e.y + oy, 16, 16, 220);
+    if (!spot) continue;
+    const drone = Math.random() < 0.5;
+    room.enemies.push(makeEnemy({
+      id: drone ? 'summonDrone' : 'summonPunk',
+      name: drone ? 'Призванный дрон' : 'Призванный фантом',
+      type: drone ? 'drone' : 'punk',
+      x: spot.x, y: spot.y, w: 16, h: 16,
+      maxHp: drone ? 26 + wave * 12 : 30 + wave * 14,
+      dmg: 8 + wave * 3, speed: 54 + wave * 4, range: drone ? 170 : 20,
+      xp: 10 + wave * 4, credits: 4 + wave * 2, aggro: 220,
+      ranged: drone, summoned: true,
+    }));
+    pushEffect(room, 'spark', { x: spot.x + 8, y: spot.y + 8, color: drone ? '#ff9a5f' : '#b388ff' });
+  }
+}
+
 function updateEnemies(room,dt){
   for (const e of room.enemies){
     if (!e.alive) continue;
@@ -886,12 +1229,15 @@ function updateEnemies(room,dt){
         }
       } else if (e.telegraphType==='dash'){
         const a=e.telegraphAngle;
-        e.x += Math.cos(a)*90; e.y += Math.sin(a)*90;
-        pushEffect(room,'slash',{x:ex,y:ey,ang:a,range:90,color:'#ff6b86'});
+        // Move in steps through the collision checker so a dash cannot end
+        // inside a wall (the old direct += teleported bosses into geometry).
+        for (let i=0;i<6;i++) moveEntity(room,e,Math.cos(a)*15,Math.sin(a)*15);
+        const nex=e.x+e.w/2, ney=e.y+e.h/2;
+        pushEffect(room,'slash',{x:nex,y:ney,ang:a,range:90,color:'#ff6b86'});
         for (const pl of room.players.values()){
           if (pl.dead) continue;
-          const dd=Math.hypot((pl.x+8)-(e.x+e.w/2),(pl.y+8)-(e.y+e.h/2));
-          if (dd < 30) applyDamageToPlayer(room,pl,e.dmg+4,e.name);
+          const dd=Math.hypot((pl.x+8)-nex,(pl.y+8)-ney);
+          if (dd < 34) applyDamageToPlayer(room,pl,e.dmg+4,e.name);
         }
       } else if (e.telegraphType==='burst'){
         enemyShoot(room,e,e.telegraphAngle, e.phase>=2?8:6, Math.PI*2/(e.phase>=2?8:6), 170, e.dmg-4);
@@ -918,6 +1264,16 @@ function updateEnemies(room,dt){
       else { mx=Math.cos(ang+Math.PI/2)*e.strafe*0.7; my=Math.sin(ang+Math.PI/2)*e.strafe*0.7; if(Math.random()<0.01) e.strafe*=-1; }
       moveEntity(room,e,mx*e.speed*(dt/1000), my*e.speed*(dt/1000));
 
+      // Oracle blinks around its arena. The safe-teleport search makes sure the
+      // landing footprint is on actual floor instead of inside a wall.
+      if (e.type==='boss6' && e.attackCd<=0 && e.blink && Math.random()<0.02){
+        const spot = findFreeSpot(room, e.spawnX + rand(-180,180), e.spawnY + rand(-140,140), e.w, e.h, 320);
+        if (spot){ e.x = spot.x; e.y = spot.y; }
+        pushEffect(room,'warn',{x:e.x+e.w/2,y:e.y+e.h/2,r:30,color:'#b388ff'});
+        pushEffect(room,'text',{x:e.x+8,y:e.y,text:'PHASE SHIFT',color:'#b388ff'});
+        e.attackCd = 420;
+      }
+
       if (e.attackCd<=0 && d < e.range && hasLOS(room,ex,ey,px,py)){
         if (e.boss && e.type==='boss2'){
           // overseer patterns
@@ -927,6 +1283,30 @@ function updateEnemies(room,dt){
           } else {
             enemyShoot(room,e,ang, e.phase>=3?5:(e.phase>=2?3:1), 0.12, 220, e.dmg);
             e.attackCd = e.phase>=3 ? 650 : 900;
+          }
+        } else if (e.boss && e.type==='boss5'){
+          // Architect: spreads of arcs and drone summons.
+          const roll = Math.random();
+          if (e.summoner && e.phase>=2 && roll < 0.24){
+            summonMinions(room, e, 2);
+            pushEffect(room,'text',{x:ex,y:ey-12,text:'ВЫЗОВ ДРОНОВ',color:'#ffc857'});
+            e.attackCd = 900;
+          } else {
+            enemyShoot(room,e,ang, e.phase>=3?7:(e.phase>=2?5:3), 0.16, 240, e.dmg);
+            e.attackCd = e.phase>=3 ? 620 : 820;
+          }
+        } else if (e.boss && e.type==='boss6'){
+          // Oracle: radial bursts, summons and constant repositioning.
+          const roll = Math.random();
+          if (e.summoner && e.phase>=2 && roll < 0.22){
+            summonMinions(room, e, 2);
+            pushEffect(room,'text',{x:ex,y:ey-12,text:'ОРАКУЛ ЗОВЁТ',color:'#ff4fd8'});
+            e.attackCd = 820;
+          } else if (roll < 0.48){
+            e.telegraphType='burst'; e.telegraph=520; e.telegraphAngle=ang; pushEffect(room,'warn',{x:ex,y:ey,r:38,color:'#ff4fd8'});
+          } else {
+            enemyShoot(room,e,ang, e.phase>=3?6:(e.phase>=2?4:2), 0.14, 250, e.dmg);
+            e.attackCd = e.phase>=3 ? 560 : 760;
           }
         } else {
           enemyShoot(room,e,ang, e.sniper?1:1, 0.05, e.sniper?280:180, e.dmg);
@@ -952,10 +1332,10 @@ function updateEnemies(room,dt){
           }
         }
       }
-      // phantom boss blink
-      if (e.type==='boss3' && e.phase>=2 && e.attackCd===0 && Math.random()<0.01){
-        e.x = clamp(e.spawnX + rand(-120,120), 40, WORLD_W-40);
-        e.y = clamp(e.spawnY + rand(-90,90), 40, WORLD_H-40);
+      // Phantom phase-shift. Uses a wall-aware search instead of raw coordinates.
+      if (e.type==='boss3' && e.phase>=2 && e.attackCd===0 && Math.random()<0.012){
+        const spot = findFreeSpot(room, e.spawnX + rand(-150,150), e.spawnY + rand(-110,110), e.w, e.h, 280);
+        if (spot){ e.x = spot.x; e.y = spot.y; }
         pushEffect(room,'text',{x:e.x+8,y:e.y,text:'PHASE SHIFT',color:'#b388ff'});
         e.attackCd = 500;
       }
@@ -1001,7 +1381,10 @@ function snapshot(room){
     type:'state',
     t: now(),
     room: room.code,
+    level: room.level || 1,
+    sector: room.sector || sectorFor(room.level || 1).name,
     map: { w: MAP_W, h: MAP_H, tile: TILE },
+    gate: room.gate || null,
     terminals: room.terminals.map(t=>({id:t.id,x:t.x,y:t.y,name:t.name,active:t.active})),
     players: Array.from(room.players.values()).map(p=>({
       id:p.id,name:p.name,x:p.x,y:p.y,vx:p.vx||0,vy:p.vy||0,dir:p.dir,hp:p.hp,maxHp:p.maxHp,st:p.st,maxSt:p.maxSt,
@@ -1100,7 +1483,7 @@ wss.on('connection', (ws, req) => {
   ws._playerId = p.id; ws._roomCode = room.code;
 
   sys(room, `${p.name} подключился к комнате ${room.code}.`);
-  send(ws, {type:'welcome', playerId:p.id, room:room.code, map:{w:MAP_W,h:MAP_H,tile:TILE,tiles:room.map}, name:p.name});
+  send(ws, {type:'welcome', playerId:p.id, room:room.code, level:room.level, sector:room.sector, story:room.story, map:{w:MAP_W,h:MAP_H,tile:TILE,tiles:room.map}, name:p.name});
   send(ws, {type:'chat', chat: room.chat.slice(-30) });
 
   ws.on('message', (buf) => {
@@ -1158,6 +1541,11 @@ module.exports = {
   snapshot,
   damageEnemy,
   handlePlayerAction,
+  advanceLevel,
+  findFreeSpot,
+  sectorFor,
+  SECTORS,
+  TOTAL_BOSSES,
   BOSS_STORY,
   TERMINAL_LORE,
   constants: { TILE, MAP_W, MAP_H, WORLD_W, WORLD_H, PLAYER_SPEED, DASH_TIME, DASH_SPEED },
