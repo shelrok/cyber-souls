@@ -88,6 +88,7 @@ const WEAPONS = {
   pistol:    { id:'pistol', name:'Пульс-пистолет', type:'ranged', dmg:12, range:240, cd:360, stamina:8, rarity:'common', projSpeed:340 },
   smg:       { id:'smg', name:'SMG "Шершень"', type:'ranged', dmg:9, range:200, cd:170, stamina:6, rarity:'common', projSpeed:360 },
   rifle:     { id:'rifle', name:'Рельс-карабин', type:'ranged', dmg:24, range:320, cd:620, stamina:16, rarity:'rare', projSpeed:420 },
+  railgun:   { id:'railgun', name:'РЕЛЬСОТРОН MK-II', type:'ranged', dmg:68, range:620, cd:900, stamina:32, rarity:'boss', pierce:2, projectile:'rail' },
   wardenAxe: { id:'wardenAxe', name:'Топор Стража', type:'melee', dmg:34, range:40, arc:1.1, cd:700, stamina:24, rarity:'boss' },
   overseerBlade:{ id:'overseerBlade', name:'Клинок Оверзира', type:'melee', dmg:36, range:42, arc:1.0, cd:520, stamina:22, rarity:'boss' },
   phantomDaggers:{ id:'phantomDaggers', name:'Фантомные клинки', type:'melee', dmg:20, range:30, arc:1.3, cd:300, stamina:12, rarity:'boss' },
@@ -439,6 +440,12 @@ function makeLootFromEnemy(e){
     drops.push({kind:'stim', count:1});
     drops.push({kind:'credits', amount: 40 + irand(0,30)});
     if (e.id==='phantom') drops.push({kind:'implant', ...cloneImplant('vital')});
+    // Railgun: guaranteed from Overseer (its signature weapon), rare from Phantom.
+    if (e.id === 'overseer') {
+      drops.push({kind:'weapon', ...cloneWeapon('railgun')});
+    } else if (e.id === 'phantom' && Math.random() < 0.35) {
+      drops.push({kind:'weapon', ...cloneWeapon('railgun')});
+    }
     return drops;
   }
   const r=Math.random();
@@ -490,7 +497,10 @@ function damageEnemy(room, sourcePlayer, e, dmg, knockAng=0){
       // reward all nearby/active players to encourage coop
       const leveled = awardXp(p, e.boss ? Math.floor(e.xp/Math.max(1,room.players.size)) : (dist(p,e)<500 ? e.xp : Math.floor(e.xp*0.4)));
       p.credits += e.boss ? Math.floor((e.credits||0)/Math.max(1,room.players.size)) : (dist(p,e)<500 ? (e.credits||0) : 0);
-      if (leveled) pushEffect(room,'text',{x:p.x+8,y:p.y,text:'LEVEL UP',color:'#7dffb0'});
+      if (leveled) {
+        pushEffect(room,'text',{x:p.x+8,y:p.y,text:'LEVEL UP',color:'#7dffb0'});
+        pushEffect(room,'levelup',{x:p.x+8,y:p.y+8,level:p.lvl});
+      }
     }
     if (sourcePlayer) sourcePlayer.score.kills++;
     if (e.boss && sourcePlayer) sourcePlayer.score.bossKills++;
@@ -689,12 +699,16 @@ function playerAttack(room,p){
   p.attackCd = w.cd - Math.min(120, p.dex*8);
   const ang = Math.atan2(p.input.aimY - (p.y+8), p.input.aimX - (p.x+8));
   p.dir = ang;
-  p.attackDur = w.type === 'melee' ? ATTACK_ANIM_MELEE : ATTACK_ANIM_RANGED;
+  // Railgun needs a longer windup so the client can play charge → jolt.
+  if (w.id === 'railgun')        p.attackDur = 400;
+  else if (w.type === 'melee')   p.attackDur = ATTACK_ANIM_MELEE;
+  else                           p.attackDur = ATTACK_ANIM_RANGED;
   p.attackAnim = p.attackDur;
   p.attackKind = w.type;
   p.attackDir = ang;
 
-  const bonus = p.str * 2 + (p.weaponUid===w.uid ? 0 : 0);
+  const bonus = p.str * 2;
+
   if (w.type === 'melee'){
     pushEffect(room,'slash',{x:p.x+8,y:p.y+8,ang,range:w.range,color:w.rarity==='boss'?'#ff4fd8':'#9be7ff'});
     for (const e of room.enemies){
@@ -709,7 +723,47 @@ function playerAttack(room,p){
         damageEnemy(room,p,e, w.dmg + bonus, ang);
       }
     }
+  } else if (w.id === 'railgun') {
+    // ---- Railgun: instant raycast, no projectile ----------------------
+    const sx = p.x + 8, sy = p.y + 8;
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    const maxLen = w.range;
+    const hits = [];
+    for (const e of room.enemies) {
+      if (!e.alive) continue;
+      const ex = e.x + e.w/2, ey = e.y + e.h/2;
+      const relx = ex - sx, rely = ey - sy;
+      const along = relx*dx + rely*dy;                // distance along ray
+      if (along < 0 || along > maxLen) continue;
+      const perp = Math.abs(-relx*dy + rely*dx);      // perpendicular distance
+      if (perp > Math.max(e.w, e.h) * 0.7) continue;  // ray half-width
+      hits.push({ e, dist: along });
+    }
+    hits.sort((a,b) => a.dist - b.dist);
+
+    // Base pierce (2) → hits 3 targets; each upgrade adds one more.
+    const pierceTotal = (w.pierce || 2) + 1 + (w.upgradeLv || 0);
+    const dmg = w.dmg + Math.floor(p.dex * 1.5);
+    let remaining = pierceTotal;
+    let endX = sx + dx * maxLen;
+    let endY = sy + dy * maxLen;
+    for (const { e, dist } of hits) {
+      if (remaining-- <= 0) break;
+      damageEnemy(room, p, e, dmg, ang);
+      // Beam visually stops at the last hit for readability.
+      endX = sx + dx * dist;
+      endY = sy + dy * dist;
+    }
+
+    // Beam effect sent once; client keeps it on screen for `duration` ms.
+    pushEffect(room, 'rail', {
+      x1: sx, y1: sy, x2: endX, y2: endY,
+      color: '#7ff6ff',
+      duration: 200,
+    });
+    pushEffect(room,'muzzle',{x:sx,y:sy,ang,color:'#7ff6ff'});
   } else {
+    // ---- Other ranged (pistol/smg/rifle) — unchanged ------------------
     const speed = w.projSpeed || 320;
     room.projectiles.push({
       uid: uid(), kind: 'player', weaponId: w.id,
@@ -819,12 +873,6 @@ function updateEnemies(room,dt){
     if (e.boss){
       const hpRatio = e.hp/e.maxHp;
       e.phase = hpRatio < 0.4 ? 3 : (hpRatio < 0.7 ? 2 : 1);
-    }
-
-    // telegraph resolution
-    if (e.telegraph > 0) {
-      // frozen briefly, then attack when telegraph ends next tick (handled by storing telegraphUntil)
-      // we'll use negative/zero transition by checking previous? simpler: if telegraph small window, fire when attackCd ready and telegraph flag
     }
 
     if (e.telegraphType && e.telegraph<=0){

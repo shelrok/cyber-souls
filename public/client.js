@@ -111,6 +111,11 @@
     shake: { t: 0, mag: 0 },
     renderShake: { x: 0, y: 0 },
     _restoredOnce: false,
+    // Railgun beam trails and level-up bursts are client-side transient state.
+    // The server sends one-shot effects; we keep them on screen for their
+    // declared duration and drop them after.
+    railBeams: [],
+    levelBursts: [],
   };
 
   const byId = (id) => document.getElementById(id);
@@ -236,6 +241,9 @@
     ws.addEventListener('close', () => {
       state.connected = false;
       state.snapshots = [];
+      // Drop transient effects so a stale beam/burst does not survive reconnect.
+      state.railBeams = [];
+      state.levelBursts = [];
       setNetStatus('отключено (переподключение...)', false);
       setTimeout(connect, 1200);
     });
@@ -694,8 +702,12 @@
       ? Math.max(4, (w.stamina || 6) + Math.max(0, Math.floor(((w.dmg || 10) - 12) * 0.2)) - Math.floor((state.me.dex || 0) * 0.5))
       : 6;
     if (state.pred && (state.me.atkCd || 0) <= 60 && state.me.st >= staminaCost) {
-      state.pred.atkDur = kind === 'melee' ? 240 : 150;
-      state.pred.atk = state.pred.atkDur;
+      // Railgun has a longer windup so the local client mirrors the server's
+      // charge → jolt animation without snapping.
+      let dur = kind === 'melee' ? 240 : 150;
+      if (w && w.id === 'railgun') dur = 400;
+      state.pred.atkDur = dur;
+      state.pred.atk = dur;
       state.pred.atkKind = kind;
       state.pred.atkDir = Math.atan2(aim.y - (me.y + 8), aim.x - (me.x + 8));
     }
@@ -1128,6 +1140,31 @@
   }
 
   function spawnEffect(e) {
+    // Railgun beam: server does an instant raycast and sends the endpoints.
+    // Client keeps the visual alive for `duration` ms and fades it out.
+    if (e.kind === 'rail') {
+      state.railBeams.push({
+        x1: Number(e.x1) || 0,
+        y1: Number(e.y1) || 0,
+        x2: Number(e.x2) || 0,
+        y2: Number(e.y2) || 0,
+        color: e.color || '#7ff6ff',
+        startedAt: now(),
+        duration: Number(e.duration) || 200,
+      });
+      return;
+    }
+    // Level-up burst: short golden ring + sparks around the player.
+    if (e.kind === 'levelup') {
+      state.levelBursts.push({
+        x: Number(e.x) || 0,
+        y: Number(e.y) || 0,
+        startedAt: now(),
+        duration: 1200,
+      });
+      return;
+    }
+
     const x = Number(e.x) || 0;
     const y = Number(e.y) || 0;
     if (e.kind === 'hit') {
@@ -1370,6 +1407,26 @@
     }
   }
 
+  // Rail beams and level-up bursts live in world-space so they shake with the
+  // camera. Both fade based on wall-clock time since receipt.
+  function drawTransientBeams() {
+    const ts = now();
+    if (state.railBeams.length) {
+      state.railBeams = state.railBeams.filter((b) => ts - b.startedAt < b.duration);
+      for (const b of state.railBeams) {
+        b.progress = clamp((ts - b.startedAt) / b.duration, 0, 1);
+        Art.drawRailBeam(ctx, b, { cam: state.cam });
+      }
+    }
+    if (state.levelBursts.length) {
+      state.levelBursts = state.levelBursts.filter((b) => ts - b.startedAt < b.duration);
+      for (const b of state.levelBursts) {
+        const prog = clamp((ts - b.startedAt) / b.duration, 0, 1);
+        Art.drawLevelUpBurst(ctx, b.x - state.cam.x, b.y - state.cam.y, prog);
+      }
+    }
+  }
+
   function drawMinimap(players, enemies) {
     const tiles = state.map.tiles;
     if (!tiles) return;
@@ -1598,6 +1655,10 @@
     for (const pr of projectiles) {
       Art.drawProjectile(ctx, pr, { cam: state.cam, time });
     }
+
+    // Railgun beams + level-up bursts. Must be after projectiles (they are
+    // "top layer" effects) but before drawEffects() so text still floats above.
+    drawTransientBeams();
 
     drawEffects();
     ctx.restore();

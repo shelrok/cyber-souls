@@ -139,3 +139,35 @@ test('room snapshot carries story, animation and interpolation fields', () => {
     }
   }
 });
+
+test('railgun restores, pierces lined-up enemies and emits rail + level-up effects', () => {
+  const room = game.createRoom('railgun-unit');
+  const player = game.createPlayer('Railer', { x: 168, y: 264 });
+  room.players.set(player.id, player);
+
+  // Railgun is a boss weapon, so exercise the validated restore path clients use.
+  game.handlePlayerAction(room, player, {
+    type: 'restore',
+    data: {
+      lvl: 1, str: 0, dex: 0,
+      inv: [{ kind: 'weapon', id: 'railgun' }],
+      weaponId: 'railgun',
+    },
+  });
+  assert.ok(player.inv.some((i) => i.kind === 'weapon' && i.id === 'railgun'), 'railgun restored');
+  assert.ok(player.weaponUid, 'railgun equipped');
+
+  // Two targets on the same ray: base pierce should hit both.
+  room.enemies = [
+    { uid: 'rail-a', id: 'punk', name: 'Punk A', type: 'punk', x: 268, y: 256, w: 16, h: 16, hp: 50, maxHp: 50, alive: true, xp: 60, credits: 0, boss: false },
+    { uid: 'rail-b', id: 'punk', name: 'Punk B', type: 'punk', x: 368, y: 256, w: 16, h: 16, hp: 50, maxHp: 50, alive: true, xp: 0, credits: 0, boss: false },
+  ];
+  player.st = player.maxSt;
+  game.handlePlayerAction(room, player, { type: 'input', input: { aimX: 300, aimY: 264, attack: true } });
+  game.tickRoom(room, 20);
+
+  assert.equal(room.enemies[0].alive, false, 'first target dies');
+  assert.equal(room.enemies[1].alive, false, 'second target dies from pierce');
+  assert.ok(room.effects.some((e) => e.kind === 'rail'), 'rail beam effect emitted');
+  assert.ok(room.effects.some((e) => e.kind === 'levelup'), 'level-up burst emitted');
+});
