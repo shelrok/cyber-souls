@@ -168,6 +168,9 @@ code { color:#9fe8ff; }
 .inv-card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;}
 .btn.gold{border-color:#8a6a2a;color:#ffd86a;}
 .btn.gold:hover{background:rgba(255,216,106,0.08);}
+.btn.hidden{display:none;}
+.btn.restart-btn{border-color:#7d2b44;color:#ff9ab7;}
+.btn.restart-btn:hover{background:rgba(255,79,138,0.09);}
 
 /* nicer lobby */
 .name-card{position:relative;overflow:hidden;background:linear-gradient(180deg, rgba(16,24,42,.96), rgba(8,12,22,.96));}
@@ -282,6 +285,13 @@ code { color:#9fe8ff; }
   box-shadow: 0 0 30px rgba(255,79,138,.25); z-index: 2;
 }
 .touch-respawn.hidden { display: none; }
+.touch-restart {
+  position: absolute; left: 50%; top: calc(42% + 54px); transform: translate(-50%,-50%);
+  padding: 9px 16px; border: 1px solid #7d2b44; border-radius: 5px;
+  background: rgba(20,6,12,.9); color: #ff9ab7; font-family: inherit; font-weight: 700; letter-spacing: 1px;
+  box-shadow: 0 0 22px rgba(255,79,138,.18); z-index: 2; font-size: 11px;
+}
+.touch-restart.hidden { display: none; }
 .touch-help { display: none; }
 .rotate-hint { display: none; }
 

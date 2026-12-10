@@ -24,7 +24,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: web
-          image: cyber-souls:v15
+          image: cyber-souls:v16
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080

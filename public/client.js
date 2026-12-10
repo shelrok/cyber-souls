@@ -238,6 +238,9 @@
     byId('overlay-title').textContent = title;
     byId('overlay-text').textContent = text;
     byId('overlay-btn').textContent = btn;
+    // The restart option is offered after finishing the campaign (and while
+    // dead, where the overlay is not used but the button stays hidden).
+    byId('overlay-restart').classList.toggle('hidden', !state.story?.ending);
     state.overlay = action;
     byId('overlay').classList.remove('hidden');
   }
@@ -360,6 +363,16 @@
       state.bossSeen.clear();
       state.cam.ready = false;
       state.pred = null;
+      state.lastHp = null;
+      state.hurtFlash = 0;
+      if (msg.restart) {
+        state.storyEndingShown = false;
+        state._restoredOnce = true;
+        try { localStorage.removeItem('cs_progress'); } catch { /* ignore */ }
+        addLog('Новая игра: район, сектора и боссы сброшены.', 'good');
+        showOverlay('НОВАЯ ИГРА', `${state.sector}\n\nРайон снова под контролем корпорации. Шесть Стражей ждут.`, 'ВПЕРЁД');
+        return;
+      }
       addLog(`Сектор ${state.level}: ${state.sector}.`, 'good');
       showOverlay(
         `СЕКТОР ${state.level}`,
@@ -522,6 +535,17 @@
   }
   byId('chronicle-btn').addEventListener('click', () => toggleStory(true));
   byId('story-close').addEventListener('click', () => toggleStory(false));
+  function requestRestart() {
+    if (!state.connected) return;
+    if (!window.confirm('Начать заново? Все сектора, боссы и прогресс персонажей в этой комнате будут сброшены.')) return;
+    send({ type: 'restart' });
+    toggleStory(false);
+    toggleInventory(false);
+    hideOverlay();
+  }
+  document.querySelectorAll('.restart-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => { e.stopPropagation(); requestRestart(); });
+  });
   const gameStory = byId('game-story');
   gameStory.addEventListener('click', () => toggleStory(true));
   gameStory.addEventListener('keydown', (e) => {
@@ -620,6 +644,7 @@
     const imp = me.implant ? me.implant.name : 'без импланта';
     byId('equip-stats').textContent = `${armor} • ${imp}` + (me.weapon ? ` • ${me.weapon.type === 'melee' ? 'ближний' : 'дальний'}` : '');
     byId('touch-respawn').classList.toggle('hidden', !me.dead);
+    byId('touch-restart').classList.toggle('hidden', !me.dead);
     byId('mv-hp').style.width = clamp(me.hp / me.maxHp * 100, 0, 100) + '%';
     byId('mv-st').style.width = clamp(me.st / me.maxSt * 100, 0, 100) + '%';
     byId('mv-lvl').textContent = `Lv.${me.lvl}`;
@@ -1045,6 +1070,10 @@
       e.preventDefault();
       actionRespawn();
     });
+    byId('touch-restart').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      requestRestart();
+    });
 
     // Keep the browser from scrolling/zooming while playing on the canvas.
     canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
@@ -1079,6 +1108,7 @@
       dir: me.dir || 0,
       dashTime: 0, dashDur: DASH_TIME, dashDir: 0, dashVx: 0, dashVy: 0,
       atk: 0, atkDur: me.atkDur || 240, atkKind: me.atkKind || 'melee', atkDir: me.dir || 0,
+      corrX: 0, corrY: 0,
     };
   }
 
@@ -1103,12 +1133,19 @@
       initPrediction(me);
       return;
     }
-    // Dead-band correction. Small network lag errors are ignored; real
-    // desyncs (walls, server rejects) are corrected smoothly.
-    if (err > 16) {
-      const k = err > 50 ? 0.45 : 0.2;
-      pred.x += errX * k;
-      pred.y += errY * k;
+    // While the player is actively moving, small network-lag errors are simply
+    // left alone: the server catches up when the input stream catches up. The
+    // old code pulled prediction backwards every snapshot, which produced the
+    // 10 Hz rubber-band/jitter feel. Corrections are still queued for big
+    // desyncs (walls/teleports) and are applied smoothly per frame below.
+    const mv = readMoveInput();
+    const moving = Math.hypot(mv.mx, mv.my) > 0.05 || pred.dashTime > 0;
+    if (!moving || err > 70) {
+      pred.corrX = errX;
+      pred.corrY = errY;
+    } else {
+      pred.corrX = 0;
+      pred.corrY = 0;
     }
 
     if (me.dash) {
@@ -1131,17 +1168,27 @@
   function canOccupy(x, y, w = 16, h = 16) {
     const tiles = state.map.tiles;
     if (!tiles) return true;
-    const pts = [
-      [x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1],
-      [x + w / 2, y], [x + w / 2, y + h - 1], [x, y + h / 2], [x + w - 1, y + h / 2],
-    ];
-    for (const [px, py] of pts) {
-      const tx = Math.floor(px / TILE);
-      const ty = Math.floor(py / TILE);
-      if (tx < 0 || ty < 0 || ty >= tiles.length || tx >= tiles[0].length) return false;
-      if (tiles[ty][tx] === 1) return false;
+    if (x < 0 || y < 0 || x + w > state.map.w * TILE || y + h > state.map.h * TILE) return false;
+    const x0 = Math.floor(x / TILE), x1 = Math.floor((x + w - 0.001) / TILE);
+    const y0 = Math.floor(y / TILE), y1 = Math.floor((y + h - 0.001) / TILE);
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        if (ty < 0 || tx < 0 || ty >= tiles.length || tx >= tiles[0].length) return false;
+        if (tiles[ty][tx] === 1) return false;
+      }
     }
     return true;
+  }
+
+  function applyPredictionCorrection(pred, dtSec) {
+    if (!pred.corrX && !pred.corrY) return;
+    const rate = 1 - Math.exp(-10 * dtSec);
+    pred.x += pred.corrX * rate;
+    pred.y += pred.corrY * rate;
+    pred.corrX *= (1 - rate);
+    pred.corrY *= (1 - rate);
+    if (Math.abs(pred.corrX) < 0.1) pred.corrX = 0;
+    if (Math.abs(pred.corrY) < 0.1) pred.corrY = 0;
   }
 
   function updatePrediction(dt) {
@@ -1181,6 +1228,7 @@
     }
     pred.x = clamp(pred.x, 2, state.map.w * TILE - 18);
     pred.y = clamp(pred.y, 2, state.map.h * TILE - 18);
+    applyPredictionCorrection(pred, dtSec);
 
     // A regular send keeps the authoritative player walking in the same
     // direction even if input changes happen between packets.

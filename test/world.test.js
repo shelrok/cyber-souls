@@ -118,6 +118,7 @@ test('clearing all three sectors collects six cores and ends the story', () => {
   assert.equal(room.story.ending, true);
   assert.equal(game.advanceLevel(room), false, 'the final sector has no exit');
   assert.ok(room.items.some((i) => i.kind === 'weapon' && i.rarity === 'boss'), 'boss weapons drop');
+  assert.ok(room.items.some((i) => i.kind === 'weapon' && i.id === 'railgun'), 'bosses drop the railgun');
 });
 
 test('every sector seeds reachable bosses, terminals and loot', () => {
@@ -148,15 +149,79 @@ test('every sector seeds reachable bosses, terminals and loot', () => {
     for (const t of room.terminals) checkTile(`terminal ${t.id}`, t.x, t.y);
     for (const e of room.enemies) {
       checkTile(`enemy ${e.id}`, Math.floor((e.x + e.w / 2) / game.constants.TILE), Math.floor((e.y + e.h / 2) / game.constants.TILE));
+      assert.ok(exactFree(room, e.x, e.y, e.w, e.h), `enemy ${e.id} in sector ${level} starts on a free footprint`);
     }
     for (const it of room.items) {
       checkTile(`item ${it.kind}`, Math.floor((it.x + 7) / game.constants.TILE), Math.floor((it.y + 7) / game.constants.TILE));
     }
     if (sector.exit) checkTile('elevator', sector.exit[0], sector.exit[1]);
+    assert.ok(room.items.some((it) => it.kind === 'weapon' && it.id === 'railgun'), `sector ${level} has a railgun lying on the map`);
 
     const bossIds = room.enemies.filter((e) => e.boss).map((e) => e.id);
     assert.deepEqual(bossIds, sector.bosses, `sector ${level} seeds its boss roster`);
   }
+});
+
+function exactFree(room, x, y, w, h) {
+  if (x < 0 || y < 0 || x + w > game.constants.WORLD_W || y + h > game.constants.WORLD_H) return false;
+  const T = game.constants.TILE;
+  const x0 = Math.floor(x / T), x1 = Math.floor((x + w - 0.001) / T);
+  const y0 = Math.floor(y / T), y1 = Math.floor((y + h - 0.001) / T);
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      if (!room.map[ty] || room.map[ty][tx] === 1) return false;
+    }
+  }
+  return true;
+}
+
+test('an actor trapped inside geometry is recovered to free floor', () => {
+  const room = game.createRoom('unstuck-unit');
+  const boss = room.enemies.find((e) => e.id === 'warden');
+  const T = game.constants.TILE;
+  // (3,3) is inside the first building block on the district map.
+  boss.x = 3 * T;
+  boss.y = 3 * T;
+  assert.equal(exactFree(room, boss.x, boss.y, boss.w, boss.h), false, 'fixture starts inside a wall');
+
+  assert.equal(game.unstuckEntity(room, boss), true, 'recovery reports a move');
+  assert.ok(exactFree(room, boss.x, boss.y, boss.w, boss.h), 'recovered boss stands on floor');
+  assert.equal(game.unstuckEntity(room, boss), false, 'already-free boss is left alone');
+
+  // Players have a spawn object instead of spawnX/spawnY, so recovery must
+  // fall back to that safely instead of producing NaN coordinates.
+  const player = game.createPlayer('Trapped', { x: 168, y: 264 });
+  player.x = 3 * T;
+  player.y = 3 * T;
+  assert.equal(game.unstuckEntity(room, player), true);
+  assert.ok(exactFree(room, player.x, player.y, player.w, player.h));
+});
+
+test('damage knockback never pushes an enemy into a wall', () => {
+  const room = game.createRoom('knockback-unit');
+  const player = game.createPlayer('Hitter', { x: 168, y: 264 });
+  room.players.set(player.id, player);
+  const T = game.constants.TILE;
+
+  // Find a floor tile with a wall directly to the right.
+  let anchor = null;
+  for (let y = 1; y < MAP_H - 1 && !anchor; y++) {
+    for (let x = 1; x < MAP_W - 1; x++) {
+      if (room.map[y][x] !== 1 && room.map[y][x + 1] === 1) { anchor = { x, y }; break; }
+    }
+  }
+  assert.ok(anchor, 'map has a floor tile next to a wall');
+
+  const enemy = room.enemies.find((e) => !e.boss);
+  enemy.x = (anchor.x + 1) * T - enemy.w;
+  enemy.y = anchor.y * T + 4;
+  assert.ok(exactFree(room, enemy.x, enemy.y, enemy.w, enemy.h), 'fixture is flush against the wall on free floor');
+  const beforeX = enemy.x;
+  enemy.hp = enemy.maxHp;
+
+  game.damageEnemy(room, player, enemy, 1, 0.0001); // push to the right, into the wall
+  assert.equal(enemy.x, beforeX, 'blocked knockback leaves x untouched');
+  assert.ok(exactFree(room, enemy.x, enemy.y, enemy.w, enemy.h), 'enemy never enters geometry');
 });
 
 test('boss relocation always lands on free floor, never inside a wall', () => {
@@ -230,6 +295,51 @@ test('a dead player can respawn at a terminal', () => {
   assert.equal(player.dead, false);
   assert.ok(player.hp > 0);
   assert.ok(room.terminals.some((t) => t.active && player.x === t.x * game.constants.TILE + 8));
+});
+
+test('a dead player can restart the whole run from sector one', () => {
+  const room = game.createRoom('restart-unit', 2);
+  const player = game.createPlayer('Restarter', { x: 168, y: 264 });
+  player.weaponUid = player.inv[0].uid;
+  room.players.set(player.id, player);
+  room.story.cores = 5;
+  room.story.defeated = ['warden', 'overseer', 'phantom', 'sentinel', 'architect'];
+  room.level = 2;
+  player.dead = true;
+  player.hp = 0;
+  player.lvl = 7;
+  player.credits = 999;
+  player.stims = 4;
+  player.inv.push({ ...player.inv[0], uid: 'extra-gun' });
+
+  const messages = [];
+  room.sockets.set('fake-restart', {
+    readyState: 1,
+    send(raw) { messages.push(JSON.parse(raw)); },
+  });
+
+  // Restart must be accepted before the generic dead-player early return.
+  game.handlePlayerAction(room, player, { type: 'restart' });
+
+  assert.equal(room.level, 1);
+  assert.equal(room.sector, 'NEON DISTRICT');
+  assert.equal(room.story.cores, 0);
+  assert.equal(room.story.ending, false);
+  assert.ok(room.enemies.some((e) => e.id === 'warden'), 'district bosses are seeded again');
+  assert.equal(player.dead, false);
+  assert.equal(player.hp, player.maxHp);
+  assert.equal(player.lvl, 1);
+  assert.equal(player.credits, 0);
+  assert.equal(player.stims, 1);
+  assert.equal(player.inv.length, 1);
+  assert.equal(player.inv[0].id, 'pipe');
+  assert.ok(exactFree(room, player.x, player.y, player.w, player.h), 'player spawns on free floor');
+
+  const levelMsg = messages.find((m) => m.type === 'level');
+  assert.ok(levelMsg, 'restart broadcasts a fresh level');
+  assert.equal(levelMsg.level, 1);
+  assert.equal(levelMsg.restart, true);
+  assert.equal(levelMsg.map.tiles.length, MAP_H);
 });
 
 test('room snapshot carries story, animation and interpolation fields', () => {

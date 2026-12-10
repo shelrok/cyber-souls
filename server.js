@@ -487,6 +487,17 @@ function makeDropHelpers(room){
   };
 }
 
+// Static map loot needs a guaranteed valid footprint (the hand-picked anchors
+// are only suggestions; the nearest free floor is used).
+function dropSafeWeapon(room, wx, wy, id, maxR = 360){
+  const w = cloneWeapon(id);
+  if (!w) return false;
+  const spot = findFreeSpot(room, wx, wy, 14, 14, maxR);
+  if (!spot) return false;
+  room.items.push({ uid: uid(), x: spot.x, y: spot.y, w: 14, h: 14, kind: 'weapon', ...w });
+  return true;
+}
+
 function seedDistrict(room){
   room.enemies = [
     makeEnemy({id:'p1',name:'Уличный панк',type:'punk',x:12*TILE,y:10*TILE,w:16,h:16,maxHp:36,dmg:8,speed:58,range:20,xp:16,credits:7,aggro:170}),
@@ -520,6 +531,7 @@ function seedDistrict(room){
   dropStim(33*TILE,26*TILE);
   dropCredits(28*TILE,30*TILE);
   dropWeapon(5*TILE,20*TILE,'katana');
+  dropSafeWeapon(room, 30*TILE, 22*TILE, 'railgun');
   room.chests = [
     {uid:uid(),x:26*TILE+8,y:9*TILE+8,w:16,h:16,opened:false,loot:{kind:'armor',...cloneArmor('corp')}},
     {uid:uid(),x:6*TILE+8,y:32*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
@@ -555,6 +567,7 @@ function seedSpire(room){
   dropImplant(20*TILE,36*TILE,'vital');
   dropStim(8*TILE,5*TILE); dropStim(14*TILE,18*TILE); dropStim(25*TILE,33*TILE); dropStim(44*TILE,8*TILE);
   dropCredits(16*TILE,5*TILE); dropCredits(36*TILE,14*TILE); dropCredits(48*TILE,24*TILE); dropCredits(12*TILE,32*TILE);
+  dropSafeWeapon(room, 16*TILE, 20*TILE, 'railgun');
   room.chests = [
     {uid:uid(),x:12*TILE+8,y:20*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
     {uid:uid(),x:45*TILE+8,y:18*TILE+8,w:16,h:16,opened:false,loot:{kind:'implant',...cloneImplant('reflex')}},
@@ -590,6 +603,7 @@ function seedVault(room){
   dropImplant(36*TILE,18*TILE,'vital');
   dropStim(4*TILE,6*TILE); dropStim(52*TILE,6*TILE); dropStim(4*TILE,36*TILE); dropStim(52*TILE,36*TILE);
   dropCredits(30*TILE,6*TILE); dropCredits(30*TILE,36*TILE); dropCredits(6*TILE,20*TILE); dropCredits(54*TILE,20*TILE);
+  dropSafeWeapon(room, 44*TILE, 20*TILE, 'railgun');
   room.chests = [
     {uid:uid(),x:8*TILE+8,y:7*TILE+8,w:16,h:16,opened:false,loot:{kind:'weapon',...cloneWeapon('hammer')}},
     {uid:uid(),x:30*TILE+8,y:24*TILE+8,w:16,h:16,opened:false,loot:{kind:'implant',...cloneImplant('vital')}},
@@ -617,8 +631,8 @@ function sectorCleared(room){
 // Bosses must never teleport into a wall. Search outward from the requested
 // point for a footprint that fits, then fall back to the boss spawn.
 function findFreeSpot(room, x, y, w, h, maxR = 280){
-  const cx = clamp(x, 4, WORLD_W - w - 4);
-  const cy = clamp(y, 4, WORLD_H - h - 4);
+  const cx = clamp(Number.isFinite(x) ? x : WORLD_W / 2, 4, WORLD_W - w - 4);
+  const cy = clamp(Number.isFinite(y) ? y : WORLD_H / 2, 4, WORLD_H - h - 4);
   if (canOccupy(room, cx, cy, w, h)) return { x: cx, y: cy };
   for (let r = 24; r <= maxR; r += 24){
     for (let i = 0; i < 16; i++){
@@ -685,6 +699,79 @@ function advanceLevel(room){
   return true;
 }
 
+// Full run reset for the whole room. Used by the "Заново" button after a death
+// or after finishing the campaign. Rebuilds the district, revives everyone and
+// resets character progression so the three sectors can be played from scratch.
+function resetPlayerForRun(p, spawn){
+  p.x = spawn.x; p.y = spawn.y;
+  p.spawn = { ...spawn };
+  p.maxHp = 100; p.maxSt = 100;
+  p.hp = p.maxHp; p.st = p.maxSt;
+  p.lvl = 1; p.xp = 0; p.xpNext = 50;
+  p.credits = 0; p.stims = 1; p.shards = 0;
+  p.str = 0; p.dex = 0;
+  p.inv = [cloneWeapon('pipe')];
+  p.weaponUid = p.inv[0].uid;
+  p.armor = null; p.implant = null;
+  p.shield = false;
+  p.dead = false; p.blood = null; p.invuln = 1500;
+  p.attackCd = 0; p.dashCd = 0; p.dashTime = 0;
+  p.dashVx = 0; p.dashVy = 0; p.rollDir = 0;
+  p.attackAnim = 0; p.attackDur = 0; p.attackKind = null; p.attackDir = 0;
+  p.vx = 0; p.vy = 0;
+  p.score = { kills: 0, bossKills: 0, deaths: 0 };
+  p.input.up = false; p.input.down = false; p.input.left = false; p.input.right = false;
+  p.input.mx = 0; p.input.my = 0;
+  p.input.dash = false; p.input.attack = false; p.input.block = false;
+  p.input.dashQueued = false; p.input.attackQueued = false;
+  p.input.interactQueued = false; p.input.stimQueued = false;
+  p.input.aimX = spawn.x + 8; p.input.aimY = spawn.y + 8;
+  p.lastSeen = now();
+}
+
+function restartRoom(room, actor = null){
+  if (!room) return false;
+  const fresh = createRoom(room.code, 1);
+  const sector = sectorFor(1);
+  room.level = 1;
+  room.sector = fresh.sector;
+  room.map = fresh.map;
+  room.gate = null;
+  room.enemies = fresh.enemies;
+  room.items = fresh.items;
+  room.chests = fresh.chests;
+  room.terminals = fresh.terminals;
+  room.projectiles = [];
+  room.effects = [];
+  room.ghosts = [];
+  room.story = fresh.story;
+  room.chat = [];
+  room.tick = 0;
+  room.createdAt = now();
+  room.lastActive = now();
+
+  const spawn = { x: sector.spawn[0] * TILE + 8, y: sector.spawn[1] * TILE + 8 };
+  for (const p of room.players.values()) resetPlayerForRun(p, spawn);
+
+  sys(room, actor
+    ? `${actor.name} начал новую игру. Все сектора, боссы и прогресс сброшены.`
+    : 'Новая игра: все сектора, боссы и прогресс сброшены.');
+
+  for (const ws of room.sockets.values()){
+    send(ws, {
+      type: 'level',
+      level: 1,
+      sector: sector.name,
+      title: sector.title,
+      restart: true,
+      map: { w: MAP_W, h: MAP_H, tile: TILE, tiles: room.map },
+      story: room.story,
+    });
+  }
+  saveRoom(room);
+  return true;
+}
+
 function broadcast(room, msg){
   const data = JSON.stringify(msg);
   for (const [pid, ws] of room.sockets) {
@@ -700,11 +787,39 @@ function sys(room, text){
 function pushEffect(room, kind, data){ room.effects.push({kind, ...data, t: now()}); if(room.effects.length>120) room.effects.shift(); }
 
 function canOccupy(room, x,y,w,h){
-  const pts=[[x,y],[x+w-1,y],[x,y+h-1],[x+w-1,y+h-1],[x+w/2,y],[x+w/2,y+h-1],[x,y+h/2],[x+w-1,y+h/2]];
-  for (const [px,py] of pts){ const tx=Math.floor(px/TILE), ty=Math.floor(py/TILE); if (isSolid(room.map,tx,ty)) return false; }
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return false;
+  if (x < 0 || y < 0 || x + w > WORLD_W || y + h > WORLD_H) return false;
+  // Exact AABB-vs-tile test. The old perimeter samples could miss a wall tile
+  // clipping an edge by a pixel, which let damage knockback push actors into
+  // geometry where they were permanently stuck.
+  const x0 = Math.floor(x / TILE), x1 = Math.floor((x + w - 0.001) / TILE);
+  const y0 = Math.floor(y / TILE), y1 = Math.floor((y + h - 0.001) / TILE);
+  for (let ty = y0; ty <= y1; ty++){
+    for (let tx = x0; tx <= x1; tx++){
+      if (isSolid(room.map, tx, ty)) return false;
+    }
+  }
   return true;
 }
+
+// If an actor somehow ends up inside geometry (old knockback, restored room,
+// map transition) move it to the nearest valid footprint instead of leaving it
+// permanently unable to move.
+function unstuckEntity(room, ent){
+  if (canOccupy(room, ent.x, ent.y, ent.w, ent.h)) return false;
+  const homeX = Number.isFinite(ent.spawnX) ? ent.spawnX : ent.spawn?.x;
+  const homeY = Number.isFinite(ent.spawnY) ? ent.spawnY : ent.spawn?.y;
+  const spot = findFreeSpot(room, ent.x, ent.y, ent.w, ent.h, 360)
+    || findFreeSpot(room, homeX, homeY, ent.w, ent.h, 360)
+    || findFreeSpot(room, WORLD_W / 2, WORLD_H / 2, ent.w, ent.h, 1600);
+  if (spot){ ent.x = spot.x; ent.y = spot.y; return true; }
+  return false;
+}
+
 function moveEntity(room, ent, dx,dy){
+  // Recover first: a body already inside a wall fails every canOccupy check
+  // and would stay frozen forever.
+  unstuckEntity(room, ent);
   let nx = ent.x + dx, ny = ent.y + dy;
   if (canOccupy(room,nx,ent.y,ent.w,ent.h)) ent.x = nx;
   if (canOccupy(room,ent.x,ny,ent.w,ent.h)) ent.y = ny;
@@ -749,10 +864,11 @@ function makeLootFromEnemy(e){
     if (e.id==='sentinel') drops.push({kind:'armor', ...cloneArmor('corp')});
     if (e.id==='architect') drops.push({kind:'implant', ...cloneImplant('reflex')});
     if (e.id==='oracle') { drops.push({kind:'implant', ...cloneImplant('vital')}); drops.push({kind:'credits', amount: 120}); }
-    // Railgun: guaranteed from Overseer (its signature weapon), rare from Phantom.
-    if (e.id === 'overseer') {
+    // Railgun: guaranteed from the Overseer and the final Oracle; every other
+    // boss has a solid chance to drop it too.
+    if (e.id === 'overseer' || e.id === 'oracle') {
       drops.push({kind:'weapon', ...cloneWeapon('railgun')});
-    } else if (e.id === 'phantom' && Math.random() < 0.35) {
+    } else if (Math.random() < 0.5) {
       drops.push({kind:'weapon', ...cloneWeapon('railgun')});
     }
     return drops;
@@ -797,7 +913,12 @@ function damageEnemy(room, sourcePlayer, e, dmg, knockAng=0){
   e.hp -= dmg;
   e.alert = 1;
   e.hurt = 120;
-  if (knockAng) { e.x += Math.cos(knockAng)*6; e.y += Math.sin(knockAng)*6; }
+  // Knockback goes through collision. Raw e.x += ... was the reason bosses got
+  // shoved into walls and could never walk out again.
+  if (knockAng) {
+    const kb = e.boss ? 2.5 : 5;
+    moveEntity(room, e, Math.cos(knockAng) * kb, Math.sin(knockAng) * kb);
+  }
   pushEffect(room,'hit',{x:e.x+e.w/2,y:e.y+e.h/2,color:'#ffd8a0',text:`-${dmg}`});
   if (e.hp <= 0){
     e.alive = false;
@@ -845,6 +966,11 @@ function damageEnemy(room, sourcePlayer, e, dmg, knockAng=0){
 function rectHit(ax,ay, bx,by,bw,bh){ return ax>=bx && ax<=bx+bw && ay>=by && ay<=by+bh; }
 
 function handlePlayerAction(room, p, msg){
+  // A dead player must still be able to start a fresh run after a full clear.
+  if (msg.type === 'restart') {
+    restartRoom(room, p);
+    return;
+  }
   if (p.dead) {
     // The dead player can still choose to respawn at the last terminal.
     if (msg.type === 'respawn') respawnPlayer(room, p);
@@ -1203,6 +1329,7 @@ function summonMinions(room, e, count = 2){
 function updateEnemies(room,dt){
   for (const e of room.enemies){
     if (!e.alive) continue;
+    unstuckEntity(room, e);
     e.hurt=Math.max(0,e.hurt-dt);
     e.attackCd=Math.max(0,e.attackCd-dt);
     e.telegraph=Math.max(0,e.telegraph-dt);
@@ -1542,7 +1669,9 @@ module.exports = {
   damageEnemy,
   handlePlayerAction,
   advanceLevel,
+  restartRoom,
   findFreeSpot,
+  unstuckEntity,
   sectorFor,
   SECTORS,
   TOTAL_BOSSES,

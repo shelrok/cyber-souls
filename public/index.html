@@ -59,6 +59,7 @@
             <button class="tbtn tbtn-small" data-touch="inventory" type="button"><span>INV</span><small>инвентарь</small></button>
           </div>
           <button id="touch-respawn" class="touch-respawn hidden" type="button">ВОЗРОДИТЬСЯ</button>
+          <button id="touch-restart" class="touch-restart hidden" type="button">НОВАЯ ИГРА</button>
         </div>
 
         <div id="rotate-hint" class="rotate-hint">Поверни телефон горизонтально — так видно больше района</div>
@@ -68,6 +69,7 @@
             <div id="overlay-title" class="overlay-title"></div>
             <div id="overlay-text" class="overlay-text"></div>
             <button id="overlay-btn" class="btn">Продолжить</button>
+            <button id="overlay-restart" class="btn restart-btn hidden" type="button">Начать заново</button>
           </div>
         </div>
       </div>
@@ -94,7 +96,10 @@
         <section class="panel story-panel">
           <div class="panel-title-row">
             <div class="panel-title" style="margin:0">Сюжет</div>
-            <button id="chronicle-btn" class="btn btn-small" type="button">Хроника</button>
+            <div style="display:flex;gap:6px">
+              <button class="btn btn-small restart-btn" type="button">Заново</button>
+              <button id="chronicle-btn" class="btn btn-small" type="button">Хроника</button>
+            </div>
           </div>
           <div id="story-chapter" class="story-chapter">Глава I // ПРОБУЖДЕНИЕ</div>
           <div id="story-objective" class="story-objective">Пройди три сектора и вырви шесть ядер питания у Стражей.</div>
@@ -168,6 +173,7 @@
             <div class="panel-title" style="margin:0">Хроника района</div>
             <div class="small muted">Что произошло в трёх секторах и кто держит ядра.</div>
           </div>
+          <button class="btn btn-small restart-btn" type="button">Начать заново</button>
           <button id="story-close" class="btn btn-small" type="button">Закрыть</button>
         </div>
         <div id="story-body" class="story-body"></div>
